@@ -4,7 +4,13 @@ import logging
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
+from bson import ObjectId
+from bson.errors import InvalidId
+from fastapi import HTTPException
+from pymongo.errors import DuplicateKeyError
+
 from app.db.database import get_db
+from app.services.commute import IST, commute_match
 
 logger = logging.getLogger("bmtc.services.vote")
 
@@ -64,6 +70,7 @@ async def submit_vote(
     user_id: str,
     current_stop: str,
     destination: str,
+    stop_id: str,
     time_preference: str = "any",
     ip_address: str | None = None,
 ) -> dict[str, Any]:
@@ -71,38 +78,47 @@ async def submit_vote(
     is_flagged, flag_reason = await fraud_detector.check(user_id, current_stop, destination, ip_address)
 
     now = datetime.now(timezone.utc)
-    day_of_week = now.weekday()
+    local_date = now.astimezone(IST).date()
 
     async for db in get_db():
+        try:
+            account_id = ObjectId(user_id)
+        except InvalidId:
+            raise HTTPException(401, "Invalid commuter account.")
+        user_obj = await db.users.find_one({"_id": account_id}, {"favorite_commute": 1})
+        profile_match = commute_match((user_obj or {}).get("favorite_commute"), current_stop, destination, now)
         vote_payload = {
             "user_id": user_id,
             "current_stop": current_stop,
             "destination": destination,
             "time_preference": time_preference,
-            "day_of_week": day_of_week,
+            "stop_id": stop_id,
+            "boarding_key": current_stop.casefold(),
+            "service_day": local_date.isoformat(),
+            "day_of_week": local_date.weekday(),
+            "accepted": not is_flagged,
+            "commute_match": profile_match,
             "ip_address": ip_address,
             "is_flagged": int(is_flagged),
             "created_at": now
         }
-        insert_result = await db.votes.insert_one(vote_payload)
+        try:
+            insert_result = await db.votes.insert_one(vote_payload)
+        except DuplicateKeyError:
+            raise HTTPException(409, "You have already voted from this boarding stop today.")
         vote_id = str(insert_result.inserted_id)
 
         # if they tripped the fraud detector, ding their account reliability score
         if is_flagged:
-            from bson import ObjectId
-            from bson.errors import InvalidId
-            try:
-                oid = ObjectId(user_id)
-                user_obj = await db.users.find_one({"_id": oid})
-                if user_obj:
-                    new_rel = max(0, user_obj.get("reliability", 1.0) - 0.05)
-                    await db.users.update_one({"_id": oid}, {"$set": {"reliability": new_rel}})
-            except InvalidId:
-                pass
+            await db.users.update_one({"_id": account_id}, [{"$set": {"reliability": {
+                "$max": [0, {"$subtract": [{"$ifNull": ["$reliability", 1.0]}, 0.05]}]
+            }}}])
 
     return {
         "vote_id": vote_id,
         "is_flagged": is_flagged,
+        "accepted": not is_flagged,
+        "commute_match": profile_match,
         "flag_reason": flag_reason if is_flagged else None,
         "current_stop": current_stop,
         "destination": destination,
@@ -114,10 +130,11 @@ async def get_vote_aggregation(
     current_stop: str | None = None,
     destination: str | None = None,
     days: int = 30,
+    *, by_pair: bool = False,
 ) -> list[dict]:
     """Get aggregated vote counts, optionally filtered by stops."""
     start_date = datetime.now(timezone.utc) - timedelta(days=days)
-    match_cond = {"created_at": {"$gte": start_date}}
+    match_cond = {"created_at": {"$gte": start_date}, "accepted": True, "is_flagged": 0}
     if current_stop:
         match_cond["current_stop"] = current_stop
     if destination:
@@ -129,12 +146,13 @@ async def get_vote_aggregation(
             "_id": {
                 "current_stop": "$current_stop",
                 "destination": "$destination",
-                "time_preference": "$time_preference"
+                "time_preference": None if by_pair else "$time_preference"
             },
             "vote_count": {"$sum": 1},
             "unique_voters_set": {"$addToSet": "$user_id"},
             "last_vote": {"$max": "$created_at"},
-            "flagged_count": {"$sum": "$is_flagged"}
+            "flagged_count": {"$sum": "$is_flagged"},
+            "commute_match_count": {"$sum": {"$cond": ["$commute_match", 1, 0]}}
         }},
         {"$project": {
             "current_stop": "$_id.current_stop",
@@ -144,6 +162,7 @@ async def get_vote_aggregation(
             "unique_voters": {"$size": "$unique_voters_set"},
             "last_vote": 1,
             "flagged_count": 1,
+            "commute_match_count": 1,
             "_id": 0
         }},
         {"$sort": {"vote_count": -1}},
@@ -189,6 +208,7 @@ async def get_pair_demand(
         async for db in get_db():
             your_votes = await db.votes.count_documents({
                 "user_id": user_id,
+                "accepted": True,
                 "current_stop": current_stop,
                 "destination": destination,
                 "created_at": {"$gte": start_date},
@@ -221,7 +241,7 @@ async def get_route_vote_scores(current_stop: str, destination: str) -> dict[str
     async for db in get_db():
         # Get max votes across all OD pairs for normalization
         max_votes_pipeline = [
-            {"$match": {"is_flagged": 0, "created_at": {"$gte": thirty_days_ago}}},
+            {"$match": {"accepted": True, "is_flagged": 0, "created_at": {"$gte": thirty_days_ago}}},
             {"$group": {"_id": {"current_stop": "$current_stop", "destination": "$destination"}, "cnt": {"$sum": 1}}},
             {"$group": {"_id": None, "max_cnt": {"$max": "$cnt"}}}
         ]
@@ -234,6 +254,7 @@ async def get_route_vote_scores(current_stop: str, destination: str) -> dict[str
                 "current_stop": current_stop,
                 "destination": destination,
                 "is_flagged": 0,
+                "accepted": True,
                 "created_at": {"$gte": thirty_days_ago}
             }},
             {"$group": {"_id": "$time_preference", "cnt": {"$sum": 1}}}

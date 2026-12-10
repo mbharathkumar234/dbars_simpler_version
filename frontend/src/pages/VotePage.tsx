@@ -22,11 +22,59 @@ interface Allocation {
   message: string | null;
 }
 
+interface BoardingStop {
+  stop_id: string;
+  current_stop: string;
+}
+
+async function readLocation() {
+  if (!navigator.geolocation) throw new Error("Open DBARS over HTTPS on a device with location enabled.");
+  const fix = await new Promise<GeolocationPosition>((resolve, reject) =>
+    navigator.geolocation.getCurrentPosition(resolve, error => reject(new Error(
+      error.code === 1 ? "Allow location access in your browser to vote from this stop."
+        : "Could not get a precise location. Move near the boarding stop and retry."
+    )), { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 })
+  );
+  return { latitude: fix.coords.latitude, longitude: fix.coords.longitude,
+    accuracy: fix.coords.accuracy, timestamp: fix.timestamp };
+}
+
 export default function VotePage() {
   const { token } = useAuth();
   const { t } = useLanguage();
   const navigate = useNavigate();
-  const [currentStop, setCurrentStop] = useState("");
+  const [boarding, setBoarding] = useState<BoardingStop | null>(null);
+  const [locationMessage, setLocationMessage] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  const currentStop = boarding?.current_stop || "";
+
+  useEffect(() => {
+    if (!token) return;
+    let active = true;
+    setBoarding(null);
+    setLocationMessage("Finding your boarding stop…");
+    async function detect() {
+      try {
+        const location = await readLocation();
+        if (!active) return;
+        const response = await apiFetch("/votes/boarding-stop", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+          body: JSON.stringify(location),
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Could not identify your stop.");
+        if (active) {
+          setBoarding(data);
+          setLocationMessage("");
+        }
+      } catch (error) {
+        if (active) setLocationMessage(error instanceof Error ? error.message : "Please retry location detection.");
+      }
+    }
+    void detect();
+    return () => { active = false; };
+  }, [token, attempt]);
   const [destination, setDestination] = useState("");
   // timePref is the enum value sent to the backend: any|morning_peak|afternoon|evening_peak|night
   const [timePref, setTimePref] = useState("morning_peak");
@@ -99,33 +147,17 @@ export default function VotePage() {
     }
   };
 
-  /** Fill the stop fields from a spoken phrase like "Silk Board to Marathahalli".
-   *
-   *  Deliberately does NOT cast the vote. Find-bus can run its search straight
-   *  off a transcript because a search is a read and a wrong one costs nothing
-   *  but a retry; a vote is a write that feeds depot dispatch recommendations,
-   *  and speech recognition mangles Bengaluru stop names often enough that
-   *  auto-submitting would put words in the commuter's mouth. So this fills the
-   *  form, looks up the allocated bus (also a read) as immediate feedback, and
-   *  leaves the actual vote to a deliberate press.
-   */
   const handleTranscript = (transcript: string) => {
     setHeard(transcript);
-    const parsed = parseRouteQuery(transcript);
-    if (!parsed) {
-      setCurrentStop(transcript);
-      toast(`Heard "${transcript}". Say both stops, e.g. "Silk Board to Marathahalli".`, { icon: "🎤" });
-      return;
-    }
-    setCurrentStop(parsed.origin);
-    setDestination(parsed.destination);
-    void loadAllocation(parsed.origin, parsed.destination);
+    const to = parseRouteQuery(transcript)?.destination || transcript;
+    setDestination(to);
+    if (currentStop) void loadAllocation(currentStop, to);
   };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!currentStop.trim() || !destination.trim()) {
-      toast.error("Please select both stops");
+      toast.error("Detect your boarding stop and choose a destination.");
       return;
     }
     setLoading(true);
@@ -134,21 +166,22 @@ export default function VotePage() {
     const votedFrom = currentStop;
     const votedTo = destination;
     try {
+      const location = await readLocation();
       const response = await apiFetch(`/votes`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ current_stop: currentStop, destination, time_preference: timePref }),
+        body: JSON.stringify({ location, stop_id: boarding?.stop_id, destination, time_preference: timePref }),
       });
       const parsedData = await response.json();
 
-      if (!response.ok) throw new Error(parsedData.detail || "Vote failed");
+      if (!response.ok) throw new Error(typeof parsedData.detail === "string"
+        ? parsedData.detail : "Could not verify this vote. Refresh your location and try again.");
 
       if (parsedData.is_flagged) {
         toast(t("vote.flagged"), { icon: "⚠️" });
       } else {
         toast.success(t("vote.success"));
       }
-      setCurrentStop("");
       setDestination("");
       loadData();
       // Deliberately not awaited: the vote is already recorded, and a slow or
@@ -196,20 +229,10 @@ export default function VotePage() {
           {/* Vote Form */}
           <form onSubmit={handleSubmit} className="vote-form bento-card" style={{ padding: '2rem', overflow: 'visible', position: 'relative', zIndex: 50 }}>
             <div className="form-group">
-              <label>{t("vote.current_stop")}</label>
-              <AutocompleteInput
-                label=""
-                value={currentStop}
-                kind="stop"
-                placeholder="e.g. Silk Board"
-                onChange={setCurrentStop}
-              />
-            </div>
-
-            <div style={{ display: 'flex', justifyContent: 'center', margin: '0' }}>
-              <button type="button" onClick={() => { const t = currentStop; setCurrentStop(destination); setDestination(t); }} className="icon-button bento-btn" style={{ padding: '8px', minWidth: 'auto', height: 'auto', borderRadius: '50%' }} title="Swap">
-                <ArrowUpDown size={18} />
-              </button>
+              <strong>{t("vote.current_stop")}</strong>
+              <p role="status">{currentStop || locationMessage}</p>
+              <p className="text-muted">Vote within 100 metres of your boarding stop. Your phone location is checked again when you submit.</p>
+              <button type="button" className="secondary-button" disabled={loading} onClick={() => setAttempt(n => n + 1)}>Refresh location</button>
             </div>
 
             <div className="form-group">
@@ -226,7 +249,7 @@ export default function VotePage() {
             {heard && (
               <p className="text-muted" style={{ fontSize: '0.82rem', margin: '0 0 1rem', display: 'flex', alignItems: 'center', gap: '6px' }}>
                 <Mic size={13} className="text-accent" />
-                <span>Heard: “{heard}” — check the stops above before voting.</span>
+                <span>Heard: “{heard}” — check your destination before voting.</span>
               </p>
             )}
 
@@ -411,7 +434,7 @@ export default function VotePage() {
 
             {/* Generously Spaced Submit Vote Button */}
             <div style={{ marginTop: '2rem', paddingTop: '0.5rem', display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
-              <button type="submit" className="bento-btn" style={{ width: '100%', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '8px', padding: '0.85rem', fontSize: '1.05rem', background: 'var(--gradient-brand)', color: 'white', border: 'none', borderRadius: '14px', boxShadow: 'var(--shadow-brand)' }} disabled={loading}>
+              <button type="submit" className="bento-btn" style={{ width: '100%', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '8px', padding: '0.85rem', fontSize: '1.05rem', background: 'var(--gradient-brand)', color: 'white', border: 'none', borderRadius: '14px', boxShadow: 'var(--shadow-brand)' }} disabled={loading || !boarding}>
                 {loading ? <Loader2 className="animate-spin" size={20} /> : <Vote size={20} />}
                 <span>{loading ? t("vote.submitting") : t("vote.submit")}</span>
               </button>

@@ -90,6 +90,7 @@ class Settings:
     # Building the feed takes ~11s and ~15MB of output. On by default because
     # a feed that only appears after someone requests it is a feed whose first
     # requester waits; set false for test runs and small dev machines.
+    low_memory_host: bool = os.getenv("LOW_MEMORY_HOST", "false").lower() == "true"
     gtfs_build_on_startup: bool = os.getenv("GTFS_BUILD_ON_STARTUP", "true").strip().lower() == "true"
     # GTFS-realtime has no field meaning "this data is simulated", and a
     # consumer ingesting vehicle positions cannot tell the difference. So the

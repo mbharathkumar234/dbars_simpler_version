@@ -4,7 +4,8 @@ import logging
 from datetime import datetime, timezone
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from bson import ObjectId
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, EmailStr, Field
 
 from app.auth.auth import (
@@ -18,10 +19,42 @@ from app.auth.auth import (
 )
 from app.core.shakti import Gender, is_shakti_eligible
 from app.db.database import get_db
+from app.services.commute import FavoriteCommute
 
 logger = logging.getLogger("bmtc.auth.routes")
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+
+
+@router.get("/me/commute")
+async def get_commute(user: dict = Depends(get_current_user), db=Depends(get_db)) -> dict:
+    account = await db.users.find_one({"_id": ObjectId(user["sub"])}, {"favorite_commute": 1})
+    if account is None:
+        raise HTTPException(404, "Account not found.")
+    return {"commute": account.get("favorite_commute")}
+
+
+@router.put("/me/commute")
+async def save_commute(
+    payload: FavoriteCommute, request: Request, user: dict = Depends(get_current_user), db=Depends(get_db)
+) -> dict:
+    known = {name.casefold(): name for name in request.app.state.predictor.stop_names}
+    origin = known.get(payload.current_stop.strip().casefold())
+    destination = known.get(payload.destination.strip().casefold())
+    if not origin or not destination or origin == destination:
+        raise HTTPException(422, "Choose two different stops from the stop suggestions.")
+    commute = payload.model_dump()
+    commute.update(current_stop=origin, destination=destination)
+    result = await db.users.update_one({"_id": ObjectId(user["sub"])}, {"$set": {"favorite_commute": commute}})
+    if not result.matched_count:
+        raise HTTPException(404, "Account not found.")
+    return {"commute": commute}
+
+
+@router.delete("/me/commute")
+async def forget_commute(user: dict = Depends(get_current_user), db=Depends(get_db)) -> dict:
+    await db.users.update_one({"_id": ObjectId(user["sub"])}, {"$unset": {"favorite_commute": ""}})
+    return {"commute": None}
 
 
 class RegisterRequest(BaseModel):

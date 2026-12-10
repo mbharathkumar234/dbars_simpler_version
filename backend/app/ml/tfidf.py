@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+from sys import intern
 from collections import Counter
 
 from .text import tokenize
@@ -15,10 +16,9 @@ class TfidfIndex:
 
     def fit(self, documents: list[str]) -> "TfidfIndex":
         # tokenize() now includes words, bigrams, AND character 3-grams
-        doc_tokens = [set(tokenize(document)) for document in documents]
         df: Counter[str] = Counter()
-        for tokens in doc_tokens:
-            df.update(tokens)
+        for document in documents:
+            df.update(set(tokenize(document)))
         self.vocabulary = {token: index for index, token in enumerate(sorted(df))}
         total = len(documents)
         self.idf = {
@@ -32,7 +32,7 @@ class TfidfIndex:
     def transform(self, document: str) -> dict[str, float]:
         counts = Counter(token for token in tokenize(document) if token in self.idf)
         total = sum(counts.values()) or 1
-        return {token: (count / total) * self.idf[token] for token, count in counts.items()}
+        return {intern(token): (count / total) * self.idf[token] for token, count in counts.items()}
 
     def similarities(self, query: str) -> list[float]:
         query_vector = self.transform(query)

@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: dbars-commuter
+    runtime: docker
+    plan: free
+    dockerfilePath: ./deployment/Dockerfile
+    dockerContext: .
+    healthCheckPath: /ready
+    envVars:
+      - key: MONGO_URI
+        sync: false
+      - key: MONGO_DB_NAME
+        value: dbars_public
+      - key: JWT_SECRET_KEY
+        generateValue: true
+      - key: SEED_DEFAULT_ADMIN
+        value: "false"
+      - key: LOW_MEMORY_HOST
+        value: "true"
+      - key: GTFS_BUILD_ON_STARTUP
+        value: "false"

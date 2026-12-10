@@ -10,9 +10,10 @@ type Props = {
   kind: "stop" | "destination";
   placeholder: string;
   onChange: (value: string) => void;
+  remember?: boolean;
 };
 
-export function AutocompleteInput({ label, value, kind, placeholder, onChange }: Props) {
+export function AutocompleteInput({ label, value, kind, placeholder, onChange, remember = true }: Props) {
   const [items, setItems] = useState<AutocompleteItem[]>([]);
   const [open, setOpen] = useState(false);
   const { history, addHistory, removeHistory, clearHistory } = useSearchHistory(`bmtc_history_${kind}`);
@@ -62,7 +63,7 @@ export function AutocompleteInput({ label, value, kind, placeholder, onChange }:
   // closes the dropdown. This makes it work reliably on first tap (mobile) too.
   const selectItem = (val: string) => {
     onChange(val);
-    addHistory(val);
+    if (remember) addHistory(val);
     setOpen(false);
     inputRef.current?.blur();
   };
@@ -88,7 +89,7 @@ export function AutocompleteInput({ label, value, kind, placeholder, onChange }:
           onFocus={() => setOpen(true)}
           onKeyDown={(e) => {
             if (e.key === "Enter" && value.trim()) {
-              addHistory(value.trim());
+              if (remember) addHistory(value.trim());
               setOpen(false);
             }
             if (e.key === "Escape") {
@@ -152,7 +153,7 @@ export function AutocompleteInput({ label, value, kind, placeholder, onChange }:
       )}
 
       {/* Recent history dropdown */}
-      {open && value.trim().length < 2 && history.length > 0 && (
+      {remember && open && value.trim().length < 2 && history.length > 0 && (
         <div className="suggestion-menu" role="listbox">
           <div style={{ padding: '8px 12px', fontSize: '0.8rem', color: 'var(--text-muted)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <span>Recent {kind === "stop" ? "Stops" : "Destinations"}</span>

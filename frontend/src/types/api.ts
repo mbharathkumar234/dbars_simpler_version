@@ -174,7 +174,7 @@ export type MetricsResponse = {
     avg_stops_per_route: number;
     max_stops_per_route: number;
   };
-  stop_pair_index?: {
+  stop_pair_index?: { mode: "on_demand" } | {
     ordered_pairs: number;
     route_segments: number;
   };

@@ -200,7 +200,8 @@ async def list_users(
         ]
         
     async for db in get_db():
-        cursor = db.users.find(query, {"password_hash": 0, "trusted_contacts": 0}).sort("created_at", -1).skip(offset).limit(limit)
+        private_fields = {"password_hash": 0, "trusted_contacts": 0, "favorite_commute": 0}
+        cursor = db.users.find(query, private_fields).sort("created_at", -1).skip(offset).limit(limit)
         rows = await cursor.to_list(None)
         
         # Convert _id to id string

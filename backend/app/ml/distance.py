@@ -99,6 +99,7 @@ class GoogleMapsDistanceService:
         self.max_plausible_segment_km = max_plausible_segment_km
         self.remote_lookups = 0
         self.cache: dict[str, dict] = self._load_cache()
+        self.physical_stops: list[StopRecord] = []
         self.stop_coordinates = self._load_stop_coordinates(stop_coordinates_path)
         # Caches the fuzzy-matched candidate NAME for a query that had no
         # exact key in stop_coordinates (empty string = no match found) --
@@ -293,6 +294,8 @@ class GoogleMapsDistanceService:
                     lat=lat,
                     lon=lon,
                 )
+                if -90 <= lat <= 90 and -180 <= lon <= 180:
+                    self.physical_stops.append(record)
                 bucket = coordinates.setdefault(key, [])
                 if not any(self._haversine_km(record.point, existing.point) < 0.3 for existing in bucket):
                     bucket.append(record)

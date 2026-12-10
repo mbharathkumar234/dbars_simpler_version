@@ -1,32 +1,75 @@
 from __future__ import annotations
 
 import asyncio
+import time
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.auth.auth import UserRole, get_current_user, require_role
+from app.ml.blocking import haversine_km
+from app.ml.distance import StopRecord
 from app.services.vote_service import get_pair_demand, get_vote_aggregation, submit_vote
 
 router = APIRouter(prefix="/votes", tags=["votes"])
 
 
+class LocationFix(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False, extra="forbid")
+    latitude: float = Field(ge=-90, le=90)
+    longitude: float = Field(ge=-180, le=180)
+    accuracy: float = Field(gt=0)
+    timestamp: float = Field(gt=0)
+
+
+def boarding_stop(location: LocationFix, stops: list[StopRecord]) -> StopRecord:
+    if not -5 <= time.time() - location.timestamp / 1000 <= 60:
+        raise HTTPException(422, "Location reading expired. Refresh your location and retry.")
+    if location.accuracy > 100:
+        raise HTTPException(422, "Location accuracy is too low. Try again outdoors.")
+    # One thousandth of a latitude degree covers over 100 metres everywhere.
+    nearby = (stop for stop in stops if abs(stop.lat - location.latitude) <= 0.001)
+    point = (location.latitude, location.longitude)
+    closest = min(nearby, key=lambda stop: haversine_km(point, stop.point), default=None)
+    if closest is None or round(1000 * haversine_km(point, closest.point) + location.accuracy, 8) > 100:
+        raise HTTPException(422, "Move closer to a boarding stop and refresh your location.")
+    return closest
+
+
+@router.post("/boarding-stop")
+async def detect_boarding_stop(location: LocationFix, request: Request,
+                              user: dict = Depends(require_role(UserRole.COMMUTER))) -> dict:
+    stop = boarding_stop(location, request.app.state.predictor.distance_service.physical_stops)
+    return {"current_stop": stop.stop_name, "stop_id": stop.stop_id}
+
+
 class VoteRequest(BaseModel):
-    current_stop: str = Field(..., min_length=2, max_length=120)
+    model_config = ConfigDict(extra="forbid")
+    location: LocationFix
+    stop_id: str | None = Field(default=None, max_length=120)
     destination: str = Field(..., min_length=2, max_length=120)
     time_preference: str = Field("any", pattern="^(any|morning_peak|afternoon|evening_peak|night)$")
 
 
 @router.post("")
-async def create_vote(payload: VoteRequest, request: Request, user: dict = Depends(get_current_user)) -> dict:
-    """Record a new vote from a commuter."""
-    # pull the ip address so we can do some basic anti-spam filtering later
+async def create_vote(payload: VoteRequest, request: Request,
+                      user: dict = Depends(require_role(UserRole.COMMUTER))) -> dict:
+    predictor = request.app.state.predictor
+    stop = boarding_stop(payload.location, predictor.distance_service.physical_stops)
+    if payload.stop_id is not None and stop.stop_id != payload.stop_id:
+        raise HTTPException(409, "Your boarding stop changed. Refresh your location and retry.")
+    destination = payload.destination.strip()
+    if destination not in predictor.stop_names:
+        raise HTTPException(422, "Choose a destination from the stop list.")
+    if destination.casefold() == stop.stop_name.casefold():
+        raise HTTPException(422, "Choose a different destination from your boarding stop.")
     client_ip = request.client.host if request.client else None
     
     vote_record = await submit_vote(
         user_id=user["sub"],
-        current_stop=payload.current_stop.strip(),
-        destination=payload.destination.strip(),
+        current_stop=stop.stop_name,
+        stop_id=stop.stop_id,
+        destination=destination,
         time_preference=payload.time_preference,
         ip_address=client_ip,
     )
@@ -54,7 +97,9 @@ async def my_votes(
                 "destination": vote_item["destination"],
                 "time_preference": vote_item.get("time_preference"),
                 "created_at": vote_item.get("created_at"),
-                "is_flagged": vote_item.get("is_flagged")
+                "is_flagged": vote_item.get("is_flagged"),
+                "accepted": vote_item.get("accepted", False),
+                "commute_match": vote_item.get("commute_match"),
             })
 
     return {"votes": user_votes}

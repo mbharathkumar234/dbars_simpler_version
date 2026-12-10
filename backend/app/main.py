@@ -79,7 +79,8 @@ async def lifespan(app: FastAPI):
     # Held in app.state, not a local: asyncio keeps only a weak reference to
     # running tasks, so a task with no strong reference can be garbage
     # collected mid-flight and silently never finish.
-    app.state.blocking_warm_task = asyncio.create_task(_warm_blocking_plan())
+    if not settings.low_memory_host:
+        app.state.blocking_warm_task = asyncio.create_task(_warm_blocking_plan())
 
     # Same treatment for the GTFS feed: ~11s to build, and whoever requests
     # GET /gtfs/static.zip first would otherwise wait the whole time. Adopts a

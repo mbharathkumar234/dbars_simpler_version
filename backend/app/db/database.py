@@ -61,6 +61,10 @@ async def init_db() -> None:
             await db.votes.create_index([("current_stop", 1), ("destination", 1)])
             await db.votes.create_index([("created_at", -1)])
             await db.votes.create_index("user_id")
+            await db.votes.create_index(
+                [("user_id", 1), ("boarding_key", 1), ("service_day", 1)],
+                unique=True, partialFilterExpression={"accepted": True},
+            )
             await db.predictions.create_index("user_id")
             await db.favorites.create_index(
                 [("user_id", 1), ("current_stop", 1), ("destination", 1)], unique=True
@@ -104,15 +108,15 @@ async def init_db() -> None:
         except PyMongoError as exc:
             _unavailable = True
             logger.warning(
-                "MongoDB is not reachable at %s (%s). Account, voting, ticketing, and "
+                "MongoDB initialization failed (%s). Account, voting, ticketing, and "
                 "admin/depot features will return 503 until it is available. Route "
                 "prediction is unaffected -- it does not use a database.",
-                MONGO_URI, exc,
+                type(exc).__name__,
             )
             return
 
         _initialized = True
-        logger.info("MongoDB initialized at %s database %s", MONGO_URI, DB_NAME)
+        logger.info("MongoDB initialized for database %s", DB_NAME)
 
 
 def db_available() -> bool:

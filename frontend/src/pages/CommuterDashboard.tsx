@@ -6,6 +6,7 @@ import { useAuth } from "../contexts/AuthContext";
 import { useLanguage } from "../contexts/LanguageContext";
 import { apiFetch } from "../lib/apiClient";
 import { NearestMetroPanel } from "../components/NearestMetroPanel";
+import { FavoriteCommutePanel } from "../components/FavoriteCommutePanel";
 
 export default function CommuterDashboard() {
   const { user, token } = useAuth();
@@ -54,6 +55,8 @@ export default function CommuterDashboard() {
             </Link>
           ))}
         </div>
+
+        {token && <FavoriteCommutePanel key={user?.id} token={token} />}
 
         {/* Namma Metro Station & Map Finder Widget */}
         <NearestMetroPanel

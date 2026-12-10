@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import logging
 import math
+from functools import lru_cache
 import random
 import re
 import time
@@ -136,7 +137,8 @@ class BMTCBusPredictor:
         for index, route in enumerate(self.routes):
             for stop in route.normalized_stops:
                 self.stop_to_route_indices.setdefault(stop, set()).add(index)
-        self.stop_pair_to_segments = self._build_stop_pair_index()
+        self._segments_on_demand = lru_cache(maxsize=128)(self._find_segments)
+        self.stop_pair_to_segments = {} if settings.low_memory_host else self._build_stop_pair_index()
         # Anchored coordinates per route-direction, filled on demand. Rebuilt
         # here on every train() so a retrain cannot serve geometry from the
         # previous dataset.
@@ -164,10 +166,13 @@ class BMTCBusPredictor:
 
         self.metrics["training_seconds"] = round(time.perf_counter() - started, 3)
         self.metrics["dataset_profile"] = self.profile
-        self.metrics["stop_pair_index"] = {
-            "ordered_pairs": len(self.stop_pair_to_segments),
-            "route_segments": sum(len(segments) for segments in self.stop_pair_to_segments.values()),
-        }
+        if settings.low_memory_host:
+            self.metrics["stop_pair_index"] = {"mode": "on_demand"}
+        else:
+            self.metrics["stop_pair_index"] = {
+                "ordered_pairs": len(self.stop_pair_to_segments),
+                "route_segments": sum(len(segments) for segments in self.stop_pair_to_segments.values()),
+            }
         self.metrics["distance_provider"] = {
             "name": "GTFS stop coordinates with optional Google Maps cache",
             "enabled": self.distance_service.enabled,
@@ -697,6 +702,25 @@ class BMTCBusPredictor:
             return sorted(indices)
         return list(range(len(self.routes)))
 
+    def _segments_for(self, pair: tuple[str, str]) -> list[tuple[int, int, int]]:
+        if settings.low_memory_host:
+            return self._segments_on_demand(pair)
+        return self.stop_pair_to_segments.get(pair, [])
+
+    def _find_segments(self, pair: tuple[str, str]) -> list[tuple[int, int, int]]:
+        origin, destination = pair
+        if not origin or not destination or origin == destination:
+            return []
+        candidates = self.stop_to_route_indices.get(origin, set()) & self.stop_to_route_indices.get(destination, set())
+        segments = []
+        for index in sorted(candidates):
+            positions = self.routes[index].stop_positions
+            for start in positions[origin]:
+                for end in positions[destination]:
+                    if start < end:
+                        segments.append((index, start, end))
+        return segments
+
     def _build_stop_pair_index(self) -> dict[tuple[str, str], list[tuple[int, int, int]]]:
         pair_index: dict[tuple[str, str], list[tuple[int, int, int]]] = {}
         for route_index, route in enumerate(self.routes):
@@ -743,7 +767,7 @@ class BMTCBusPredictor:
                 if sn == en:
                     continue
                 pair_key = (sn, en)
-                segments = self.stop_pair_to_segments.get(pair_key, [])
+                segments = self._segments_for(pair_key)
                 if segments:
                     for route_index, _, _ in segments:
                         route_indices.add(route_index)
@@ -766,7 +790,7 @@ class BMTCBusPredictor:
     def _best_pair_stop_span(self, pair_key: tuple[str, str], route_index: int) -> int:
         spans = [
             end_index - start_index
-            for candidate_index, start_index, end_index in self.stop_pair_to_segments.get(pair_key, [])
+            for candidate_index, start_index, end_index in self._segments_for(pair_key)
             if candidate_index == route_index
         ]
         return min(spans) if spans else 999
@@ -1181,7 +1205,7 @@ class BMTCBusPredictor:
         # far above it.  Phase 3 lever 3.3.
         pair_key = (start_norm, end_norm)
         _min_span_for_pair: int | None = None
-        pair_segments = self.stop_pair_to_segments.get(pair_key, [])
+        pair_segments = self._segments_for(pair_key)
         if pair_segments:
             _min_span_for_pair = min(e - s for _, s, e in pair_segments)
 
@@ -2076,7 +2100,7 @@ class BMTCBusPredictor:
         if norm_a == norm_b:
             return set()
         valid: set[str] = set()
-        segments = self.stop_pair_to_segments.get((norm_a, norm_b), [])
+        segments = self._segments_for((norm_a, norm_b))
         for route_index, start_idx, end_idx in segments:
             if start_idx < end_idx:
                 valid.add(self.routes[route_index].route_number)
@@ -2310,7 +2334,7 @@ class BMTCBusPredictor:
         norm_b = normalize_text(stop_b)
         route_spans: dict[str, int] = {}
         route_trips: dict[str, int] = {}
-        for seg_route_idx, start_idx, end_idx in self.stop_pair_to_segments.get((norm_a, norm_b), []):
+        for seg_route_idx, start_idx, end_idx in self._segments_for((norm_a, norm_b)):
             route = self.routes[seg_route_idx]
             if route.route_number in valid_routes:
                 span = end_idx - start_idx

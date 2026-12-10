@@ -59,6 +59,7 @@ def rank_dispatch_recommendations(
         genuine = max(0, row["vote_count"] - row.get("flagged_count", 0))
         entry = by_pair.setdefault(key, {"genuine_votes": 0, "unique_voters": 0, "last_vote": None})
         entry["genuine_votes"] += genuine
+        entry["commute_match_count"] = entry.get("commute_match_count", 0) + row.get("commute_match_count", 0)
         entry["unique_voters"] = max(entry["unique_voters"], row.get("unique_voters", 0))
         last_vote = row.get("last_vote")
         if last_vote and (entry["last_vote"] is None or last_vote > entry["last_vote"]):
@@ -92,6 +93,7 @@ def rank_dispatch_recommendations(
             "destination": best.get("matched_destination", destination),
             "surge_level": surge_level,
             "genuine_vote_count": votes,
+            "commute_match_count": data["commute_match_count"],
             "unique_voters": data["unique_voters"],
             "reason": f"{votes} commuter vote(s) from {data['unique_voters']} unique voter(s) in the last {days} days.",
             "last_vote_at": data["last_vote"].isoformat() if data["last_vote"] else None,
@@ -139,7 +141,7 @@ async def depot_dispatch_recommendations(
             "recommendations": [],
         }
 
-    aggregated = await get_vote_aggregation(days=days)
+    aggregated = await get_vote_aggregation(days=days, by_pair=True)
     recommendations = rank_dispatch_recommendations(aggregated, predictor, days=days, limit=limit)
 
     return {

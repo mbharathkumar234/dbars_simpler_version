@@ -90,7 +90,7 @@ export default function DepotDashboard() {
                   <Route size={20} className="text-accent" /> Route Dispatch Recommendations
                 </h3>
                 <p className="text-muted" style={{ fontSize: '0.85rem', margin: '4px 0 0 0' }}>
-                  Derived from commuter votes over the last {dispatchData.period_days ?? 14} days.
+                  Based on accepted votes within 100 metres of a boarding stop over the last {dispatchData.period_days ?? 14} days.
                 </p>
               </div>
               <button onClick={fetchRecommendations} className="bento-btn secondary" style={{ padding: '6px 12px', fontSize: '0.8rem' }}>
@@ -117,7 +117,7 @@ export default function DepotDashboard() {
 
                       <div style={{ paddingTop: '0.75rem', borderTop: '1px solid var(--line-strong)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                         <div style={{ fontSize: '0.78rem', color: 'var(--text-3)' }}>
-                          {rec.genuine_vote_count} vote{rec.genuine_vote_count === 1 ? '' : 's'} · {rec.unique_voters} voter{rec.unique_voters === 1 ? '' : 's'}
+                          {rec.genuine_vote_count} vote{rec.genuine_vote_count === 1 ? '' : 's'} · {rec.unique_voters} voter{rec.unique_voters === 1 ? '' : 's'} · {rec.commute_match_count ?? 0} matched a saved commute
                         </div>
                         <button
                           className="bento-btn"

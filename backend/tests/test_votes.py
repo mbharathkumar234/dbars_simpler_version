@@ -1,7 +1,71 @@
 import pytest
 from unittest.mock import AsyncMock, patch
+from unittest.mock import MagicMock
+from fastapi import HTTPException
+from pymongo.errors import DuplicateKeyError
+from app.api.votes import LocationFix, VoteRequest, boarding_stop
+from app.ml.distance import StopRecord
 from app.api.votes import _allocated_bus, _depot_review, _other_options
 from app.services.vote_service import get_pair_demand, submit_vote
+
+
+@pytest.mark.parametrize(("distance", "accuracy", "age", "allowed"), [
+    (95, 5, 0, True), (96, 5, 0, False), (101, 1, 0, False),
+    (0, 101, 0, False), (0, 10, 61, False), (0, 10, -6, False),
+])
+def test_boarding_stop_geofence(distance, accuracy, age, allowed):
+    import math
+    from time import time
+    # Two same-name platforms 200 m apart must remain distinct.
+    stop = StopRecord("second", "Station", "", 0, 0)
+    other = StopRecord("first", "Station", "", -0.0018, 0)
+    fix = LocationFix(latitude=math.degrees(distance / 6_371_000), longitude=0,
+                      accuracy=accuracy, timestamp=(time() - age) * 1000)
+    if allowed:
+        assert boarding_stop(fix, [other, stop]) == stop
+    else:
+        with pytest.raises(HTTPException) as exc:
+            boarding_stop(fix, [other, stop])
+        assert exc.value.status_code == 422
+
+
+def test_plain_source_name_cannot_replace_location():
+    from pydantic import ValidationError
+    with pytest.raises(ValidationError):
+        VoteRequest.model_validate({"current_stop": "Silk Board", "destination": "Majestic"})
+
+
+@pytest.mark.asyncio
+async def test_duplicate_vote_conflicts_and_precise_location_is_never_saved():
+    db = AsyncMock()
+    db.users.find_one.return_value = None
+    db.votes.insert_one.side_effect = DuplicateKeyError("duplicate")
+    async def get_db():
+        yield db
+    with patch("app.services.vote_service.get_db", get_db), patch(
+        "app.services.vote_service.fraud_detector.check", AsyncMock(return_value=(False, ""))
+    ), pytest.raises(HTTPException) as exc:
+        await submit_vote("507f1f77bcf86cd799439011", "Station", "Market", "S123")
+    assert exc.value.status_code == 409
+    payload, = db.votes.insert_one.call_args.args
+    assert payload["accepted"] and payload["boarding_key"] == "station"
+    assert not {"location", "latitude", "longitude", "accuracy"} & payload.keys()
+
+
+@pytest.mark.asyncio
+async def test_dispatch_aggregates_only_accepted_votes_and_counts_schedule_matches():
+    from app.services.vote_service import get_vote_aggregation
+    db = MagicMock()
+    db.votes.aggregate.return_value.to_list = AsyncMock(return_value=[])
+    async def get_db():
+        yield db
+    with patch("app.services.vote_service.get_db", get_db):
+        await get_vote_aggregation(by_pair=True)
+    pipeline, = db.votes.aggregate.call_args.args
+    assert pipeline[0]["$match"]["accepted"] is True
+    assert pipeline[0]["$match"]["is_flagged"] == 0
+    assert pipeline[1]["$group"]["_id"]["time_preference"] is None
+    assert pipeline[1]["$group"]["commute_match_count"] == {"$sum": {"$cond": ["$commute_match", 1, 0]}}
 
 @pytest.mark.asyncio
 async def test_flagged_vote_returns_flag_reason() -> None:
@@ -20,6 +84,7 @@ async def test_flagged_vote_returns_flag_reason() -> None:
         res = await submit_vote(
             user_id="507f1f77bcf86cd799439011",
             current_stop="Silk Board",
+            stop_id="1234",
             destination="Marathahalli",
             time_preference="morning",
             ip_address="127.0.0.1",
