@@ -108,10 +108,11 @@ async def init_db() -> None:
         except PyMongoError as exc:
             _unavailable = True
             logger.warning(
-                "MongoDB initialization failed (%s). Account, voting, ticketing, and "
+                "MongoDB initialization failed (%s, code=%s, category=%s). Account, voting, ticketing, and "
                 "admin/depot features will return 503 until it is available. Route "
                 "prediction is unaffected -- it does not use a database.",
-                type(exc).__name__,
+                type(exc).__name__, getattr(exc, "code", None),
+                (getattr(exc, "details", None) or {}).get("codeName", "unknown"),
             )
             return
 
