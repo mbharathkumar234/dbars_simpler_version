@@ -42,6 +42,32 @@ async function predict(current_stop: string, destination: string, limit = 50) {
   });
 }
 
+let stopIndex: Promise<{ value: string; key: string }[]> | undefined;
+const searchKey = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+
+export function loadStopIndex() {
+  if (!stopIndex) {
+    stopIndex = request<string[]>("/stop-names")
+      .then(names => names.map(value => ({ value, key: searchKey(value) })))
+      .catch(error => { stopIndex = undefined; throw error; });
+  }
+  return stopIndex;
+}
+
+export async function suggestStops(q: string, kind: "stop" | "destination") {
+  const key = searchKey(q);
+  if (!key) return [];
+  const names = await loadStopIndex().catch(() => []);
+  const matches = [];
+  for (const name of names) {
+    if (!name.key.includes(key)) continue;
+    const score = name.key === key ? 1 : name.key.startsWith(key) ? 0.95 : 0.8;
+    matches.push({ value: name.value, score });
+  }
+  if (matches.length) return matches.sort((a, b) => b.score - a.score).slice(0, 10);
+  return (await autocomplete(q, kind)).items;
+}
+
 async function autocomplete(q: string, kind: "stop" | "destination" = "stop") {
   const params = new URLSearchParams({ q, kind, limit: "10" });
   return request<{ items: AutocompleteItem[] }>(`/autocomplete?${params.toString()}`);

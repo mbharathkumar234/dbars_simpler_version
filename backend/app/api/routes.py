@@ -575,6 +575,11 @@ async def metrics(request: Request) -> dict:
     return predictor.metrics
 
 
+@router.get("/stop-names")
+async def stop_names(request: Request) -> list[str]:
+    return get_predictor(request).suggestion_names
+
+
 @router.get("/autocomplete")
 async def autocomplete(
     request: Request,

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { MapPin, Clock, X } from "lucide-react";
-import { api } from "../services/api";
+import { loadStopIndex, suggestStops } from "../services/api";
 import type { AutocompleteItem } from "../types/api";
 import { useSearchHistory } from "../hooks/useSearchHistory";
 
@@ -17,7 +17,8 @@ export function AutocompleteInput({ label, value, kind, placeholder, onChange, r
   const [items, setItems] = useState<AutocompleteItem[]>([]);
   const [open, setOpen] = useState(false);
   const { history, addHistory, removeHistory, clearHistory } = useSearchHistory(`bmtc_history_${kind}`);
-  const timer = useRef<number | null>(null);
+  const [notice, setNotice] = useState("");
+  useEffect(() => { void loadStopIndex().catch(() => {}); }, []);
   const wrapperRef = useRef<HTMLLabelElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -34,30 +35,23 @@ export function AutocompleteInput({ label, value, kind, placeholder, onChange, r
 
   useEffect(() => {
     let active = true;
-    if (timer.current) window.clearTimeout(timer.current);
-    if (value.trim().length < 2) {
-      setItems([]);
-      return;
-    }
-    // debounce the API calls so we don't spam the backend on every keystroke
-    timer.current = window.setTimeout(() => {
-      api
-        .autocomplete(value, kind)
-        .then((response) => {
-          if (active) {
-            setItems(response.items);
-            setOpen(true);
-          }
-        })
-        .catch(() => {
-          if (active) setItems([]);
-        });
-    }, 160);
+    setItems([]);
+    setNotice("");
+    if (!open || !value.trim()) return;
+    const timer = window.setTimeout(() => {
+      suggestStops(value, kind).then(matches => {
+        if (!active) return;
+        setItems(matches);
+        setNotice(matches.length ? "" : "No matching stops.");
+      }).catch(() => {
+        if (active) setNotice("Could not load stops. Check your connection or enter a stop name.");
+      });
+    }, 45);
     return () => {
       active = false;
-      if (timer.current) window.clearTimeout(timer.current);
+      window.clearTimeout(timer);
     };
-  }, [value, kind]);
+  }, [value, kind, open]);
 
   // Select a suggestion — use onMouseDown so it fires BEFORE the input's onBlur
   // closes the dropdown. This makes it work reliably on first tap (mobile) too.
@@ -85,7 +79,7 @@ export function AutocompleteInput({ label, value, kind, placeholder, onChange, r
         <input
           ref={inputRef}
           value={value}
-          onChange={(e) => onChange(e.target.value)}
+          onChange={(e) => { setOpen(true); onChange(e.target.value); }}
           onFocus={() => setOpen(true)}
           onKeyDown={(e) => {
             if (e.key === "Enter" && value.trim()) {
@@ -132,28 +126,27 @@ export function AutocompleteInput({ label, value, kind, placeholder, onChange, r
       </span>
 
       {/* Autocomplete suggestions */}
-      {open && items.length > 0 && value.trim().length >= 2 && (
+      {open && items.length > 0 && value.trim().length > 0 && (
         <div className="suggestion-menu" role="listbox">
           {items.map((item) => (
             <button
               key={item.value}
               type="button"
               role="option"
-              onMouseDown={(e) => {
-                e.preventDefault(); // prevent input blur before selection
-                selectItem(item.value);
-              }}
+              onMouseDown={e => e.preventDefault()}
+              onClick={() => selectItem(item.value)}
               className="suggestion-item"
             >
               <span>{item.value}</span>
-              <span className="score-badge">{Math.round(item.score * 100)}%</span>
             </button>
           ))}
         </div>
       )}
 
+      {open && notice && <span role="status" className="suggestion-menu">{notice}</span>}
+
       {/* Recent history dropdown */}
-      {remember && open && value.trim().length < 2 && history.length > 0 && (
+      {remember && open && !value.trim() && history.length > 0 && (
         <div className="suggestion-menu" role="listbox">
           <div style={{ padding: '8px 12px', fontSize: '0.8rem', color: 'var(--text-muted)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <span>Recent {kind === "stop" ? "Stops" : "Destinations"}</span>

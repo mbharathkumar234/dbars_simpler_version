@@ -138,6 +138,11 @@ class BMTCBusPredictor:
             for stop in route.normalized_stops:
                 self.stop_to_route_indices.setdefault(stop, set()).add(index)
         self._segments_on_demand = lru_cache(maxsize=128)(self._find_segments)
+        self.suggestion_names = sorted(
+            self.stop_names,
+            key=lambda name: len(self.stop_to_route_indices.get(self._normalized_stop_names[name], ())),
+            reverse=True,
+        )
         self.stop_pair_to_segments = {} if settings.low_memory_host else self._build_stop_pair_index()
         # Anchored coordinates per route-direction, filled on demand. Rebuilt
         # here on every train() so a retrain cannot serve geometry from the
@@ -1041,7 +1046,7 @@ class BMTCBusPredictor:
         # enumeration phases is only correct while it compares against exactly
         # the number used to slice `pruned_paths`, so the two must not be able
         # to drift apart.
-        shortlist_size = max(limit * 4, 100)
+        shortlist_size = limit
 
         def stop_exactness(path_tuples) -> int:
             """How precisely does this journey serve the stops actually asked for?

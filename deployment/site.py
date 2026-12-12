@@ -4,6 +4,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, HTTPException as APIError
 from starlette.exceptions import HTTPException
+from starlette.middleware.gzip import GZipMiddleware
 from starlette.staticfiles import StaticFiles
 
 from app.main import app as api
@@ -23,6 +24,9 @@ class ReactSite(StaticFiles):
 
 app = FastAPI(lifespan=lambda _: api.router.lifespan_context(api), docs_url=None,
               redoc_url=None, openapi_url=None)
+
+
+app.add_middleware(GZipMiddleware, minimum_size=1500, compresslevel=3)
 
 
 @app.get("/ready")

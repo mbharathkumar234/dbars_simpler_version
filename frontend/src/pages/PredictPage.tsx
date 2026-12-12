@@ -250,7 +250,7 @@ export default function PredictPage() {
     setLoading(true);
     setError("");
     try {
-      const fetchedPlan = await api.planRoute(from, to, 50);
+      const fetchedPlan = await api.planRoute(from, to, 8);
       setCurrentStop(fetchedPlan.currentStop);
       setDestination(fetchedPlan.destination);
       setResult(fetchedPlan.result);
@@ -778,7 +778,7 @@ export default function PredictPage() {
                         onClick={() => setShowAllOptions(true)}
                         style={{ padding: '0.6rem 1.8rem', fontSize: '0.9rem', borderRadius: '12px' }}
                       >
-                        + Show {result.alternatives.length - 1 - 4} More Bus Routes (502-H, 248-B, 248-BA, 248-N, etc.)
+                        + Show {result.alternatives.length - 1 - 4} More Bus Routes
                       </button>
                     </div>
                   )}
