@@ -24,6 +24,7 @@ export type MetroStation = {
     transfers: number;
     board_stop: string;
     alight_stop: string;
+    transfer_stop?: string | null;
     distance_km?: number | null;
     duration_minutes?: number | null;
     total_stops?: number | null;

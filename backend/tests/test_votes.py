@@ -10,7 +10,7 @@ from app.services.vote_service import get_pair_demand, submit_vote
 
 
 @pytest.mark.parametrize(("distance", "accuracy", "age", "allowed"), [
-    (95, 5, 0, True), (96, 5, 0, False), (101, 1, 0, False),
+    (45, 5, 0, True), (46, 5, 0, False), (51, 1, 0, False), (150, 1, 0, False),
     (0, 101, 0, False), (0, 10, 61, False), (0, 10, -6, False),
 ])
 def test_boarding_stop_geofence(distance, accuracy, age, allowed):
@@ -27,6 +27,8 @@ def test_boarding_stop_geofence(distance, accuracy, age, allowed):
         with pytest.raises(HTTPException) as exc:
             boarding_stop(fix, [other, stop])
         assert exc.value.status_code == 422
+        if age == 0:
+            assert exc.value.detail == "Voting is allowed, within 50 meter radius of bus stop"
 
 
 def test_plain_source_name_cannot_replace_location():

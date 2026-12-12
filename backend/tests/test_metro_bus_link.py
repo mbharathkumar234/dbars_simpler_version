@@ -125,3 +125,15 @@ def test_missing_predictor_is_handled(predictor) -> None:
 def test_thresholds_are_sane() -> None:
     assert 0.3 <= COMFORTABLE_WALK_KM <= 1.2
     assert COMFORTABLE_WALK_KM < MAX_FINAL_WALK_KM <= 2.0
+
+def test_short_metro_feeder_avoids_cross_city_detour(predictor):
+    origin = "Chikkabanavara Railway Station"
+    station = next(s for s in _stations(predictor, origin) if s["station_name"] == "Manjunath Nagar")
+    route = station["bus_connection"]
+    assert route["transfers"] == 0
+    assert route["board_stop"] == origin
+    assert 3 < route["distance_km"] < 9
+    assert route["final_walk_km"] < 0.5
+    assert route["duration_minutes"] + route["final_walk_minutes"] < station["walking_minutes"]
+    exact = predictor.predict(origin, "Manjunathanagara Metro Station", limit=1)
+    assert 3 < exact["best_match"]["distance_km"] < 10

@@ -14,6 +14,9 @@ from app.services.vote_service import get_pair_demand, get_vote_aggregation, sub
 router = APIRouter(prefix="/votes", tags=["votes"])
 
 
+VOTING_RADIUS_M = 50
+
+
 class LocationFix(BaseModel):
     model_config = ConfigDict(allow_inf_nan=False, extra="forbid")
     latitude: float = Field(ge=-90, le=90)
@@ -25,14 +28,12 @@ class LocationFix(BaseModel):
 def boarding_stop(location: LocationFix, stops: list[StopRecord]) -> StopRecord:
     if not -5 <= time.time() - location.timestamp / 1000 <= 60:
         raise HTTPException(422, "Location reading expired. Refresh your location and retry.")
-    if location.accuracy > 100:
-        raise HTTPException(422, "Location accuracy is too low. Try again outdoors.")
     # One thousandth of a latitude degree covers over 100 metres everywhere.
     nearby = (stop for stop in stops if abs(stop.lat - location.latitude) <= 0.001)
     point = (location.latitude, location.longitude)
     closest = min(nearby, key=lambda stop: haversine_km(point, stop.point), default=None)
-    if closest is None or round(1000 * haversine_km(point, closest.point) + location.accuracy, 8) > 100:
-        raise HTTPException(422, "Move closer to a boarding stop and refresh your location.")
+    if closest is None or round(1000 * haversine_km(point, closest.point) + location.accuracy, 8) > VOTING_RADIUS_M:
+        raise HTTPException(422, "Voting is allowed, within 50 meter radius of bus stop")
     return closest
 
 

@@ -1,18 +1,4 @@
-"""How to actually reach a Metro station from a bus stop.
-
-The nearest-metro panel used to answer with a walking time and nothing else.
-For a station 3 km away that read "40 min walk", which is not advice anyone
-acts on -- it is a distance restated in minutes. What a commuter needs is the
-bus that gets them there.
-
-This module answers that: for a bus stop and a Metro station, find the bus stop
-closest to the station, route to it with the existing predictor, and report the
-bus, the ride, and the short walk left at the end.
-
-Nothing here re-implements routing or distance. It composes
-BMTCBusPredictor.predict() and the same haversine the rest of the system uses,
-so a journey shown here is a journey the search page would also return.
-"""
+"""Compare estimated bus and walking times for the last mile to Metro."""
 
 from __future__ import annotations
 
@@ -89,40 +75,76 @@ def bus_connection_to_station(
     if walk_km is not None and walk_km <= COMFORTABLE_WALK_KM:
         return None  # walking is the honest answer here
 
-    nearest = _nearest_bus_stop(float(lat), float(lon), predictor)
-    if not nearest:
-        return None
-    alight_stop, final_walk_km = nearest
-    if final_walk_km > MAX_FINAL_WALK_KM:
+    if walk_km is None:
         return None
 
-    # Already at the best stop for this station -- there is no bus to take.
-    if normalize_text(alight_stop) == normalize_text(origin_stop):
+    target = (float(lat), float(lon))
+    origin = predictor.distance_service.resolve_coordinate(origin_stop)
+    if not origin:
         return None
 
-    try:
-        result = predictor.predict(origin_stop, alight_stop, limit=1)
-    except Exception:
-        return None
+    # A bus may pass close to the station without serving its namesake stop.
+    # Check all downstream drop-offs on direct services before requiring a change.
+    options = []
+    key = normalize_text(origin_stop)
+    for index in sorted(predictor.stop_to_route_indices.get(key, ())):
+        route = predictor.routes[index]
+        points = predictor._route_points(route)
+        for start, name in enumerate(route.normalized_stops):
+            if name != key or not points[start] or haversine_km(origin, points[start]) > 0.15:
+                continue
+            for end in range(start + 1, len(points)):
+                if not points[end]:
+                    continue
+                walk = haversine_km(points[end], target)
+                if walk > MAX_FINAL_WALK_KM or walk >= walk_km:
+                    continue
+                path = route.stops[start:end + 1]
+                ride = predictor.distance_service.route_distance(path, allow_remote=False)
+                options.append((walk, route.trip_count, {
+                    "bus_chain": route.route_number, "transfers": 0,
+                    "board_stop": path[0], "alight_stop": path[-1],
+                    "distance_km": ride["distance_km"], "duration_minutes": ride["duration_minutes"],
+                    "total_stops": end - start,
+                }))
 
-    best = (result or {}).get("best_match") or {}
-    if not best:
-        return None
+    nearest = _nearest_bus_stop(*target, predictor)
+    if nearest and nearest[1] <= MAX_FINAL_WALK_KM and normalize_text(nearest[0]) != key:
+        try:
+            journeys = predictor.predict(origin_stop, nearest[0], limit=8)["alternatives"]
+        except ValueError:
+            journeys = []
+        for journey in journeys:
+            first, last = journey["legs"][0], journey["legs"][-1]
+            board = first["route_coordinates"][0]
+            alight = last["route_coordinates"][-1]
+            if any(p["lat"] is None or p["lon"] is None for p in (board, alight)):
+                continue
+            if haversine_km(origin, (board["lat"], board["lon"])) > 0.15:
+                continue
+            # The predictor may match a nearby stop. Measure from the actual exit.
+            walk = haversine_km(target, (alight["lat"], alight["lon"]))
+            options.append((walk, min(leg["trip_count"] for leg in journey["legs"]), {
+                "bus_chain": journey["bus_chain"], "transfers": journey["transfers"],
+                "transfer_stop": ", ".join(journey["transfer_stops"]),
+                "board_stop": first["from_stop"], "alight_stop": last["to_stop"],
+                "distance_km": journey["total_distance_km"],
+                "duration_minutes": journey["duration_minutes"],
+                "total_stops": journey["total_stops"],
+            }))
 
-    ride_minutes = best.get("duration_minutes")
-    final_walk_minutes = max(1, int(round(final_walk_km * WALK_MINUTES_PER_KM)))
-
-    return {
-        "bus_chain": best.get("bus_chain") or best.get("bus_number"),
-        "transfers": best.get("transfers") or 0,
-        "board_stop": best.get("matched_current_stop") or origin_stop,
-        "alight_stop": best.get("matched_destination") or alight_stop,
-        "distance_km": best.get("distance_km"),
-        "duration_minutes": round(ride_minutes, 1) if ride_minutes else None,
-        "total_stops": best.get("total_stops"),
-        "final_walk_km": round(final_walk_km, 2),
-        "final_walk_minutes": final_walk_minutes,
-    }
+    best = None
+    # Prefer walking over a detour that takes longer than walking all the way.
+    best_score = (walk_km * WALK_MINUTES_PER_KM, 0, 0)
+    for walk, trips, option in options:
+        if walk > MAX_FINAL_WALK_KM or not option["duration_minutes"] or not option["distance_km"]:
+            continue
+        minutes = max(1, round(walk * WALK_MINUTES_PER_KM))
+        score = (option["duration_minutes"] + minutes, option["transfers"], -trips)
+        if score < best_score:
+            best_score = score
+            best = {**option, "final_walk_km": round(walk, 2), "final_walk_minutes": minutes}
+    return best
 
 
 def attach_bus_connections(

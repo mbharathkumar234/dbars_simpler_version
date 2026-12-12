@@ -231,7 +231,7 @@ export default function VotePage() {
             <div className="form-group">
               <strong>{t("vote.current_stop")}</strong>
               <p role="status">{currentStop || locationMessage}</p>
-              <p className="text-muted">Vote within 100 metres of your boarding stop. Your phone location is checked again when you submit.</p>
+              <p className="text-muted">Vote within 50 metres of your boarding stop. Your GPS accuracy must also fit within this range. We check again when you submit.</p>
               <button type="button" className="secondary-button" disabled={loading} onClick={() => setAttempt(n => n + 1)}>Refresh location</button>
             </div>
 

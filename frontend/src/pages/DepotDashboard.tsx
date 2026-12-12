@@ -90,7 +90,7 @@ export default function DepotDashboard() {
                   <Route size={20} className="text-accent" /> Route Dispatch Recommendations
                 </h3>
                 <p className="text-muted" style={{ fontSize: '0.85rem', margin: '4px 0 0 0' }}>
-                  Based on accepted votes within 100 metres of a boarding stop over the last {dispatchData.period_days ?? 14} days.
+                  Based on accepted votes at verified boarding stops over the last {dispatchData.period_days ?? 14} days.
                 </p>
               </div>
               <button onClick={fetchRecommendations} className="bento-btn secondary" style={{ padding: '6px 12px', fontSize: '0.8rem' }}>

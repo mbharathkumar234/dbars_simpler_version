@@ -151,7 +151,7 @@ class BMTCBusPredictor:
         # Anchored coordinates per route-direction, filled on demand. Rebuilt
         # here on every train() so a retrain cannot serve geometry from the
         # previous dataset.
-        self._route_points_cache: dict[tuple[str, int], list[tuple[float, float] | None]] = {}
+        self._route_points_cache: dict[int, list[tuple[float, float] | None]] = {}
         
         metrics_file = self.artifact_dir / "metrics.json"
         if metrics_file.exists() and not force:
@@ -1293,8 +1293,8 @@ class BMTCBusPredictor:
             return (
                 stop_exactness(path_tuples),
                 transfers,
+                span_band,
                 1 if (is_special or is_self_loop) else 0,
-                span_band,                # length band comes before trunk status
                 trunk_tier,
                 total_stops,              # 3.1: span is primary quality signal
                 span_excess,              # 3.3: penalise far-above-minimum
@@ -1395,6 +1395,7 @@ class BMTCBusPredictor:
             if key:
                 seen_keys.add(key)
             cleaned.append(suggestion)
+
             if len(cleaned) >= limit:
                 break
 
@@ -1812,7 +1813,7 @@ class BMTCBusPredictor:
         """
         from .route_geometry import resolve_stop_sequence
 
-        key = (route.route_number, route.direction_id)
+        key = id(route)  # Distinct timetable variants can share number and direction.
         cached = self._route_points_cache.get(key)
         if cached is None:
             cached = [
