@@ -82,6 +82,8 @@ class BMTCBusPredictor:
     def __init__(self, dataset_path: str | Path, artifact_dir: str | Path) -> None:
         self.dataset_path = Path(dataset_path)
         self.artifact_dir = Path(artifact_dir)
+        self._resolve_stop_name = lru_cache(maxsize=512)(self._resolve_uncached)
+        self.search_routes = lru_cache(maxsize=48)(self.predict)
         self.routes: list[RouteRecord] = []
         self.tfidf = TfidfIndex()
         self.metrics: dict = {}
@@ -126,6 +128,8 @@ class BMTCBusPredictor:
         self.stop_names = sorted({stop for route in self.routes for stop in route.stops})
         self.destination_names = sorted({route.destination for route in self.routes if route.destination})
         self._build_stop_name_indexes()
+        self._resolve_stop_name.cache_clear()
+        self.search_routes.cache_clear()
         # Built from the same validated normalize_text grouping already used
         # above -- this does not introduce new matching logic, it gives the
         # existing grouping stable, deterministic IDs. See stop_registry.py.
@@ -1170,10 +1174,25 @@ class BMTCBusPredictor:
             if stop_exactness(path) == 0
         }
 
-        # 1-transfer routes if needed
-        if len(direct_exact_chains) < shortlist_size:
+        # Stream transfer pairs into the per-chain deduplicator. Busy hubs
+        # can produce hundreds of thousands of overlapping combinations.
+        def candidate_paths():
+            yield from optimal_paths
+            if len(direct_exact_chains) >= shortlist_size:
+                return
             src_routes = self.stop_to_route_indices.get(start_norm, set())
             dst_routes = self.stop_to_route_indices.get(end_norm, set())
+            @lru_cache(maxsize=None)
+            def connections(stop):
+                legs = []
+                for idx in self.stop_to_route_indices.get(stop, set()).intersection(dst_routes):
+                    route = self.routes[idx]
+                    for pick in route.stop_positions[stop]:
+                        for end in route.stop_positions[end_norm]:
+                            if pick < end:
+                                legs.append((route, pick, end))
+                return legs
+
             for r1_idx in src_routes:
                 r1 = self.routes[r1_idx]
                 r1_curr_indices = r1.stop_positions.get(start_norm, ())
@@ -1183,18 +1202,8 @@ class BMTCBusPredictor:
                         if not t_stop or t_stop == end_norm:
                             continue
 
-                        t_dst_routes = self.stop_to_route_indices.get(t_stop, set()).intersection(dst_routes)
-                        for r2_idx in t_dst_routes:
-                            r2 = self.routes[r2_idx]
-                            r2_t_indices = r2.stop_positions.get(t_stop, ())
-                            r2_dst_indices = r2.stop_positions.get(end_norm, ())
-                            for r2_t_idx in r2_t_indices:
-                                for r2_dst_idx in r2_dst_indices:
-                                    if r2_t_idx < r2_dst_idx:
-                                        optimal_paths.append([
-                                            (r1, r1_curr_idx, t_idx),
-                                            (r2, r2_t_idx, r2_dst_idx)
-                                        ])
+                        for r2, pick, end in connections(t_stop):
+                            yield [(r1, r1_curr_idx, t_idx), (r2, pick, end)]
 
         # Smart deduplication and ranking for regular commuter transit
         SPECIAL_KEYWORDS = {'divya darshana', 'tour', 'charter', 'special', 'depo gate', 'depot gate', 'sightseeing'}
@@ -1227,13 +1236,15 @@ class BMTCBusPredictor:
         # one did not. This reference works for every pair, direct or not.
         _min_candidate_span: int | None = None
 
+        trunk_prefixes = ("500", "V-500", "KIA", "335", "502", "248", "250", "253", "MF", "201", "G-")
+
         def route_rank_score(item):
             path_tuples = item[3]
             transfers = item[0]
             total_stops = item[1]
             is_special = any(is_special_route(r) for r, _, _ in path_tuples)
             is_self_loop = any(r.is_self_loop for r, _, _ in path_tuples)
-            is_trunk = any(any(r.route_number.upper().startswith(p) for p in ['500', 'V-500', 'KIA', '335', '502', '248', '250', '253', 'MF', '201', 'G-']) for r, _, _ in path_tuples)
+            is_trunk = any(r.route_number.upper().startswith(trunk_prefixes) for r, _, _ in path_tuples)
             avg_trips = sum(r.trip_count for r, _, _ in path_tuples) / len(path_tuples)
 
             # Phase 3 lever 3.3: penalise routes whose span is far above the
@@ -1308,7 +1319,7 @@ class BMTCBusPredictor:
         # than once per raw candidate path -- scoring every candidate instead
         # doubled p90 latency on stops with large families.
         best_by_chain: dict[str, tuple[tuple[int, int, int], tuple]] = {}
-        for path_tuples in optimal_paths:
+        for path_tuples in candidate_paths():
             bus_chain = " -> ".join(r.route_number for r, _, _ in path_tuples)
             transfers = len(path_tuples) - 1
             total_stops = sum(end_idx - start_idx for _, start_idx, end_idx in path_tuples)
@@ -1543,7 +1554,7 @@ class BMTCBusPredictor:
                     anchors.add(token)
         return frozenset(anchors)
 
-    def _resolve_stop_name(self, query: str) -> tuple[str, float]:
+    def _resolve_uncached(self, query: str) -> tuple[str, float]:
         normalized = normalize_text(query)
         candidates = self.stop_displays_by_norm.get(normalized)
         if candidates:

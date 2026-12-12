@@ -49,3 +49,6 @@ backend/.env.*
 
 # Word lock files (created while a .docx is open)
 ~$*
+
+/frontend/src/services/stops.json
+/frontend/src/services/paths.json

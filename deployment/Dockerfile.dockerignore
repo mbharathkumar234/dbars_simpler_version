@@ -22,3 +22,5 @@
 !frontend/public/
 !frontend/public/**
 **/__pycache__/
+
+!deployment/build_search.py

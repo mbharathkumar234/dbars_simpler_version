@@ -1,7 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { MapPin, Clock, X } from "lucide-react";
-import { loadStopIndex, suggestStops } from "../services/api";
-import type { AutocompleteItem } from "../types/api";
+import { suggestStops } from "../services/stopSearch";
 import { useSearchHistory } from "../hooks/useSearchHistory";
 
 type Props = {
@@ -14,11 +13,10 @@ type Props = {
 };
 
 export function AutocompleteInput({ label, value, kind, placeholder, onChange, remember = true }: Props) {
-  const [items, setItems] = useState<AutocompleteItem[]>([]);
+  const [highlight, setHighlight] = useState(-1);
   const [open, setOpen] = useState(false);
   const { history, addHistory, removeHistory, clearHistory } = useSearchHistory(`bmtc_history_${kind}`);
-  const [notice, setNotice] = useState("");
-  useEffect(() => { void loadStopIndex().catch(() => {}); }, []);
+  const items = useMemo(() => open ? suggestStops(value) : [], [value, open]);
   const wrapperRef = useRef<HTMLLabelElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -33,28 +31,6 @@ export function AutocompleteInput({ label, value, kind, placeholder, onChange, r
     return () => document.removeEventListener("mousedown", handler);
   }, []);
 
-  useEffect(() => {
-    let active = true;
-    setItems([]);
-    setNotice("");
-    if (!open || !value.trim()) return;
-    const timer = window.setTimeout(() => {
-      suggestStops(value, kind).then(matches => {
-        if (!active) return;
-        setItems(matches);
-        setNotice(matches.length ? "" : "No matching stops.");
-      }).catch(() => {
-        if (active) setNotice("Could not load stops. Check your connection or enter a stop name.");
-      });
-    }, 45);
-    return () => {
-      active = false;
-      window.clearTimeout(timer);
-    };
-  }, [value, kind, open]);
-
-  // Select a suggestion — use onMouseDown so it fires BEFORE the input's onBlur
-  // closes the dropdown. This makes it work reliably on first tap (mobile) too.
   const selectItem = (val: string) => {
     onChange(val);
     if (remember) addHistory(val);
@@ -66,7 +42,7 @@ export function AutocompleteInput({ label, value, kind, placeholder, onChange, r
     e.preventDefault();
     e.stopPropagation();
     onChange("");
-    setItems([]);
+    setHighlight(-1);
     setOpen(false);
     setTimeout(() => inputRef.current?.focus(), 50);
   };
@@ -79,9 +55,19 @@ export function AutocompleteInput({ label, value, kind, placeholder, onChange, r
         <input
           ref={inputRef}
           value={value}
-          onChange={(e) => { setOpen(true); onChange(e.target.value); }}
-          onFocus={() => setOpen(true)}
+          onChange={(e) => { setHighlight(-1); setOpen(true); onChange(e.target.value); }}
+          onFocus={() => { setHighlight(-1); setOpen(true); }}
+          onBlur={() => setOpen(false)}
           onKeyDown={(e) => {
+            if (items.length && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+              e.preventDefault();
+              setHighlight(e.key === "ArrowDown" ? (highlight + 1) % items.length : (highlight <= 0 ? items.length - 1 : highlight - 1));
+            }
+            if (e.key === "Enter" && items[highlight]) {
+              e.preventDefault();
+              selectItem(items[highlight].value);
+              return;
+            }
             if (e.key === "Enter" && value.trim()) {
               if (remember) addHistory(value.trim());
               setOpen(false);
@@ -128,9 +114,11 @@ export function AutocompleteInput({ label, value, kind, placeholder, onChange, r
       {/* Autocomplete suggestions */}
       {open && items.length > 0 && value.trim().length > 0 && (
         <div className="suggestion-menu" role="listbox">
-          {items.map((item) => (
+          {items.map((item, index) => (
             <button
               key={item.value}
+              aria-selected={highlight === index}
+              ref={node => { if (node && highlight === index) node.scrollIntoView({ block: "nearest" }); }}
               type="button"
               role="option"
               onMouseDown={e => e.preventDefault()}
@@ -143,7 +131,7 @@ export function AutocompleteInput({ label, value, kind, placeholder, onChange, r
         </div>
       )}
 
-      {open && notice && <span role="status" className="suggestion-menu">{notice}</span>}
+      {open && value.trim() && !items.length && <span role="status" className="suggestion-menu">No matching stops. Check the spelling.</span>}
 
       {/* Recent history dropdown */}
       {remember && open && !value.trim() && history.length > 0 && (

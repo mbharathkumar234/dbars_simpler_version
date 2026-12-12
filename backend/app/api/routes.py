@@ -5,7 +5,7 @@ from dataclasses import replace
 from urllib.parse import urlencode
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
 
 from app.core.config import settings
 from app.ml.blocking import ScenarioChange, parse_clock
@@ -463,7 +463,7 @@ async def train(payload: TrainRequest, request: Request) -> dict:
 
 
 @router.post("/predict")
-async def predict(payload: PredictRequest, request: Request) -> dict:
+async def predict(payload: PredictRequest, request: Request, background_tasks: BackgroundTasks) -> dict:
     from app.services.metro_service import metro_service
     from app.services.alerts_service import get_active_alerts
     from app.db.database import db_available
@@ -471,24 +471,18 @@ async def predict(payload: PredictRequest, request: Request) -> dict:
 
     predictor = get_predictor(request)
     try:
-        # predict() is a synchronous graph search over the stop index. Measured
-        # on this dataset it costs anywhere from 0.4s to ~26s for a hub-to-hub
-        # pair ("KR Market" -> "Kempegowda Bus Station"). Calling it directly
-        # from this `async def` pinned the event loop for that entire time: a
-        # GET /health issued 0.5s into one such request did not even begin
-        # executing until 26.3s in. That stalls every other user on the worker
-        # and fails container/platform health checks.
-        #
-        # /votes/allocation next door already does exactly this, for exactly
-        # this reason -- this endpoint is far busier and was missed.
-        res = await asyncio.to_thread(
-            predictor.predict, payload.current_stop, payload.destination, payload.limit
-        )
+        # Cache only static timetable results. Attach fresh alerts and metro
+        # information to request-local copies, never to cached dictionaries.
+        search = predictor.search_routes if payload.limit <= 8 else predictor.predict
+        result = await asyncio.to_thread(search, payload.current_stop, payload.destination, payload.limit)
+        res = dict(result)
+        if result.get("best_match"):
+            res["best_match"] = dict(result["best_match"])
 
         # Real usage event for pilot measurement (see analytics_service.py).
         # Fire-and-forget: never let logging affect the actual response.
         best_match = res.get("best_match") or {}
-        await log_event("predict_query", {
+        background_tasks.add_task(log_event, "predict_query", {
             "matched": bool(res.get("best_match")),
             "transfers": best_match.get("transfers", 0),
             "matched_current_stop": best_match.get("matched_current_stop"),
@@ -531,19 +525,10 @@ async def predict(payload: PredictRequest, request: Request) -> dict:
             route_numbers.discard(None)
             stop_names.discard(None)
 
-            seen_alert_ids: set[str] = set()
-            collected_alerts: list[dict] = []
-            for route_number in route_numbers:
-                for alert in await get_active_alerts(route_number=route_number):
-                    if alert["id"] not in seen_alert_ids:
-                        seen_alert_ids.add(alert["id"])
-                        collected_alerts.append(alert)
-            for stop_name in stop_names:
-                for alert in await get_active_alerts(stop_name=stop_name):
-                    if alert["id"] not in seen_alert_ids:
-                        seen_alert_ids.add(alert["id"])
-                        collected_alerts.append(alert)
-            res["active_alerts"] = collected_alerts
+            requests = [get_active_alerts(route_number=number) for number in route_numbers]
+            requests.extend(get_active_alerts(stop_name=name) for name in stop_names)
+            groups = await asyncio.gather(*requests)
+            res["active_alerts"] = list({alert["id"]: alert for group in groups for alert in group}.values())
 
         return res
     except ValueError as exc:

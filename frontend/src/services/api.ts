@@ -1,3 +1,4 @@
+import { selectedStop } from "./stopSearch";
 import type { AutocompleteItem, MetricsResponse, PredictionResponse } from "../types/api";
 import { apiFetch } from "../lib/apiClient";
 
@@ -31,10 +32,6 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return response.json() as Promise<T>;
 }
 
-function hasRoute(response: PredictionResponse) {
-  return Boolean(response.best_match || response.alternatives?.length);
-}
-
 async function predict(current_stop: string, destination: string, limit = 50) {
   return request<PredictionResponse>("/predict", {
     method: "POST",
@@ -42,110 +39,16 @@ async function predict(current_stop: string, destination: string, limit = 50) {
   });
 }
 
-let stopIndex: Promise<{ value: string; key: string }[]> | undefined;
-const searchKey = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
-
-export function loadStopIndex() {
-  if (!stopIndex) {
-    stopIndex = request<string[]>("/stop-names")
-      .then(names => names.map(value => ({ value, key: searchKey(value) })))
-      .catch(error => { stopIndex = undefined; throw error; });
-  }
-  return stopIndex;
-}
-
-export async function suggestStops(q: string, kind: "stop" | "destination") {
-  const key = searchKey(q);
-  if (!key) return [];
-  const names = await loadStopIndex().catch(() => []);
-  const matches = [];
-  for (const name of names) {
-    if (!name.key.includes(key)) continue;
-    const score = name.key === key ? 1 : name.key.startsWith(key) ? 0.95 : 0.8;
-    matches.push({ value: name.value, score });
-  }
-  if (matches.length) return matches.sort((a, b) => b.score - a.score).slice(0, 10);
-  return (await autocomplete(q, kind)).items;
-}
-
 async function autocomplete(q: string, kind: "stop" | "destination" = "stop") {
   const params = new URLSearchParams({ q, kind, limit: "10" });
   return request<{ items: AutocompleteItem[] }>(`/autocomplete?${params.toString()}`);
 }
 
-async function stopCandidates(value: string) {
-  const seen = new Set<string>();
-  const candidates = [value.trim()];
-  const response = await autocomplete(value, "stop");
-  for (const item of response.items) {
-    if (item.score >= 0.72) {
-      candidates.push(item.value);
-    }
-  }
-  return candidates
-    .filter((candidate) => {
-      const key = candidate.toLowerCase();
-      if (!candidate || seen.has(key)) {
-        return false;
-      }
-      seen.add(key);
-      return true;
-    })
-    .slice(0, 6);
-}
-
 async function planRoute(currentStop: string, destination: string, limit = 50): Promise<RoutePlan> {
-  const initialCurrent = currentStop.trim();
-  const initialDestination = destination.trim();
-  const initial = await predict(initialCurrent, initialDestination, limit);
-  let best: RoutePlan = {
-    result: initial,
-    currentStop: initial.query.current_stop,
-    destination: initial.query.destination
-  };
-  if (hasRoute(initial)) {
-    return best;
-  }
-
-  const [currentCandidates, destinationCandidates] = await Promise.all([
-    stopCandidates(initialCurrent),
-    stopCandidates(initialDestination)
-  ]);
-
-  const topCurrent = currentCandidates.slice(0, 2);
-  const topDest = destinationCandidates.slice(0, 2);
-  const candidatePairs: [string, string][] = [];
-
-  for (const current of topCurrent) {
-    for (const dest of topDest) {
-      if (current === initialCurrent && dest === initialDestination) {
-        continue;
-      }
-      candidatePairs.push([current, dest]);
-    }
-  }
-
-  const candidateResults = await Promise.allSettled(
-    candidatePairs.map(([c, d]) => predict(c, d, limit))
-  );
-
-  for (const res of candidateResults) {
-    if (res.status === "fulfilled") {
-      const response = res.value;
-      const candidatePlan = {
-        result: response,
-        currentStop: response.query.current_stop,
-        destination: response.query.destination
-      };
-      if (response.best_match) {
-        return candidatePlan;
-      }
-      if (!hasRoute(best.result) && hasRoute(response)) {
-        best = candidatePlan;
-      }
-    }
-  }
-  return best;
+  const from = selectedStop(currentStop);
+  const to = selectedStop(destination);
+  const result = await predict(from, to, limit);
+  return { result, currentStop: result.query.current_stop, destination: result.query.destination };
 }
 
 export const api = {

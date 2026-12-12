@@ -865,7 +865,7 @@ h1, h2, h3, h4 {
   transition: background 0.15s ease;
 }
 
-.suggestion-item:hover, .suggestion-item:focus {
+.suggestion-item:hover, .suggestion-item:focus, .suggestion-item[aria-selected="true"] {
   background: var(--gradient-brand-subtle);
   color: var(--brand-strong);
 }

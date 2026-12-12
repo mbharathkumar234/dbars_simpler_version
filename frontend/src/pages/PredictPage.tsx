@@ -1,4 +1,4 @@
-import { FormEvent, useState, useEffect } from "react";
+import { useRef, FormEvent, useState, useEffect } from "react";
 import { useSearchParams, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { ArrowLeft, ArrowRightLeft, Loader2, Mic, Search, Sparkles, Info, Clock, X, Users } from "lucide-react";
@@ -11,6 +11,7 @@ import { SafetyPanel } from "../components/SafetyPanel";
 import { VoiceButton } from "../components/VoiceButton";
 import { parseRouteQuery } from "../utils/parseRouteQuery";
 import { useSearchHistory } from "../hooks/useSearchHistory";
+import { directBuses, loadPaths, selectedStop } from "../services/stopSearch";
 import { api } from "../services/api";
 import { apiFetch } from "../lib/apiClient";
 import { RouteMap } from "../components/RouteMap";
@@ -246,20 +247,37 @@ export default function PredictPage() {
   // Takes the stops as arguments rather than reading state, so a caller that
   // has just set them can search immediately -- setState is async, and voice
   // search would otherwise run against the previous pair.
-  const runSearch = async (from: string, to: string) => {
-    setLoading(true);
+  const searchId = useRef(0);
+  const [preview, setPreview] = useState<string[]>([]);
+  useEffect(() => { void loadPaths(); }, []);
+
+  const resetSearch = () => {
+    searchId.current++;
+    setLoading(false);
+    setResult(null);
     setError("");
+  };
+
+  const runSearch = async (from: string, to: string) => {
+    resetSearch();
+    const id = searchId.current;
+    setLoading(true);
+    setPreview([]);
+    void directBuses(selectedStop(from), selectedStop(to)).then(buses => {
+      if (id === searchId.current) setPreview(buses);
+    });
     try {
       const fetchedPlan = await api.planRoute(from, to, 8);
+      if (id !== searchId.current) return;
       setCurrentStop(fetchedPlan.currentStop);
       setDestination(fetchedPlan.destination);
       setResult(fetchedPlan.result);
       // save this to history so they don't have to type it again
       addHistory(`${fetchedPlan.currentStop} -> ${fetchedPlan.destination}`);
     } catch (err: any) {
-      setError(err.message || "Failed to fetch prediction");
+      if (id === searchId.current) setError(err.message || "Failed to fetch prediction");
     } finally {
-      setLoading(false);
+      if (id === searchId.current) setLoading(false);
     }
   };
 
@@ -270,7 +288,7 @@ export default function PredictPage() {
 
   // Speech-to-text will not render Bengaluru stop names cleanly -- expect
   // "Yeshawanthapura" and "Kottigepalya" to come back mangled. That is fine:
-  // planRoute() already routes everything through /autocomplete and the
+  // planRoute() uses the local alias list and the
   // backend's fuzzy resolver, which exist precisely to absorb this. What the
   // user must never get is a silent reinterpretation, so whatever was heard is
   // shown verbatim next to the result for them to check.
@@ -290,7 +308,7 @@ export default function PredictPage() {
     void runSearch(parsed.origin, parsed.destination);
   };
 
-  const swap = () => { setCurrentStop(destination); setDestination(currentStop); };
+  const swap = () => { resetSearch(); setCurrentStop(destination); setDestination(currentStop); };
 
   return (
     <div className="page-container">
@@ -326,13 +344,13 @@ export default function PredictPage() {
         {/* Search Input Box */}
         <form onSubmit={submit} className="predict-form bento-card" style={{ padding: '2rem', marginBottom: '2rem', overflow: 'visible', position: 'relative', zIndex: 50 }}>
           <div className="predict-inputs">
-            <AutocompleteInput label={t("predict.current_stop")} value={currentStop} kind="stop" placeholder="Kempegowda Bus Station" onChange={setCurrentStop} />
+            <AutocompleteInput label={t("predict.current_stop")} value={currentStop} kind="stop" placeholder="Kempegowda Bus Station" onChange={value => { resetSearch(); setCurrentStop(value); }} />
             <div style={{ display: 'flex', justifyContent: 'center', margin: '0 10px', alignSelf: 'flex-end', marginBottom: '4px' }}>
               <button type="button" onClick={swap} className="icon-button bento-btn" style={{ padding: '12px', minWidth: 'auto', height: 'auto', borderRadius: '50%', background: 'var(--brand)', color: 'white', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 4px 10px rgba(0, 229, 200, 0.3)' }} title={t("predict.swap")}>
                 <ArrowRightLeft size={18} />
               </button>
             </div>
-            <AutocompleteInput label={t("predict.destination")} value={destination} kind="stop" placeholder="Marathahalli" onChange={setDestination} />
+            <AutocompleteInput label={t("predict.destination")} value={destination} kind="stop" placeholder="Marathahalli" onChange={value => { resetSearch(); setDestination(value); }} />
           </div>
           {heard && (
             <p className="small-copy" style={{ margin: '0.5rem 0 0', display: 'flex', alignItems: 'center', gap: '6px' }}>
@@ -347,8 +365,16 @@ export default function PredictPage() {
           </button>
         </form>
 
+        {loading && preview.length > 0 && (
+          <div className="bento-card" role="status">
+            <strong>Direct buses</strong>
+            <p>{preview.join(" · ")}</p>
+            <span className="text-muted">Checking route details and service alerts…</span>
+          </div>
+        )}
+
         {/* User's Search History */}
-        {!result && history.length > 0 && (
+        {!loading && !result && history.length > 0 && (
           <div className="bento-card" style={{ padding: '1.5rem', marginBottom: '2rem' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
               <h3 className="bento-title" style={{ fontSize: '1.1rem', margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
