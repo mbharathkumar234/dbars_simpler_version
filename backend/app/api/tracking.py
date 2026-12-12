@@ -7,8 +7,7 @@ from pymongo.errors import DuplicateKeyError
 from bson import ObjectId
 from bson.errors import InvalidId
 
-from app.auth.auth import UserRole, get_current_user, require_role
-from app.services.tracking_service import bus_simulator
+from app.auth.auth import get_current_user
 from app.services.vehicle_service import (
     describe_vehicles,
     estimate_eta,
@@ -27,11 +26,6 @@ class FavoriteRequest(BaseModel):
     current_stop: str = Field(..., min_length=1, max_length=150)
     destination: str = Field(..., min_length=1, max_length=150)
     label: str | None = Field(None, max_length=100)
-
-
-def _get_distance_service(request: Request):
-    predictor = request.app.state.predictor
-    return getattr(predictor, "distance_service", None)
 
 
 @router.get("/buses")
@@ -53,28 +47,8 @@ async def get_all_buses(request: Request, route: str = Query("", max_length=50))
 
     payload = describe_vehicles(route.strip() or None, predictor=request.app.state.predictor)
     # `mode` retained for the existing frontend, which keys off it.
-    payload["mode"] = "live" if payload["is_live"] else "simulated"
+    payload["mode"] = "live" if payload["is_live"] else "unavailable"
     return payload
-
-
-@router.post("/tick")
-async def tick_simulation(
-    request: Request,
-    user: dict = Depends(require_role(UserRole.ADMIN, UserRole.DEPOT_MANAGER)),
-) -> dict:
-    """Force the simulation forward by one step (admin/depot only).
-
-    Normal clients never need this -- GET /tracking/buses self-advances. It is
-    kept only as a manual override for demos, and gated because it mutates
-    state shared by every viewer and rewrites the bus_positions collection.
-    """
-    if not bus_simulator._active_buses:
-        predictor = request.app.state.predictor
-        dist_svc = _get_distance_service(request)
-        await bus_simulator.initialize_buses(predictor.routes, dist_svc)
-
-    updated_bus_list = await bus_simulator.tick()
-    return {"updated": len(updated_bus_list), "buses": updated_bus_list}
 
 
 @router.get("/bus/{bus_number}")

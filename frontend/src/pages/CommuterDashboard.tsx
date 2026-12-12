@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
-import { Vote, Map, Navigation, BarChart3, Star, Bell, Truck, ScanLine } from "lucide-react";
+import { Vote, Map, BarChart3, Star, Bell, Truck, ScanLine } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
 import { useLanguage } from "../contexts/LanguageContext";
 import { apiFetch } from "../lib/apiClient";
@@ -31,7 +31,6 @@ export default function CommuterDashboard() {
   const quickActions = [
     { to: "/vote", icon: <Vote size={24} />, label: t("nav.vote"), color: "#f43f5e", desc: "Vote for new bus routes" },
     { to: "/predict", icon: <Map size={24} />, label: t("nav.predict"), color: "#6366f1", desc: "Find best bus connection" },
-    { to: "/track", icon: <Navigation size={24} />, label: t("nav.track"), color: "#10b981", desc: "Simulated bus tracking demo" },
   ];
 
   return (

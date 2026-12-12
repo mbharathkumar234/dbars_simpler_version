@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
-import { BusFront, Vote, Map, Globe, Sparkles, ArrowRight, BarChart3, Navigation } from "lucide-react";
+import { BusFront, Vote, Map, Globe, Sparkles, ArrowRight, BarChart3 } from "lucide-react";
 import { useLanguage } from "../contexts/LanguageContext";
 
 export default function Landing() {
@@ -9,7 +9,6 @@ export default function Landing() {
   const features = [
     { icon: <Sparkles size={28} />, title: t("landing.feature_predict_title"), desc: t("landing.feature_predict_desc"), color: "#6366f1" },
     { icon: <Vote size={28} />, title: t("landing.feature_vote_title"), desc: t("landing.feature_vote_desc"), color: "#f43f5e" },
-    { icon: <Navigation size={28} />, title: t("landing.feature_track_title"), desc: t("landing.feature_track_desc"), color: "#10b981" },
     { icon: <Globe size={28} />, title: t("landing.feature_multilingual_title"), desc: t("landing.feature_multilingual_desc"), color: "#f59e0b" },
   ];
 

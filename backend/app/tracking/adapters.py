@@ -1,18 +1,4 @@
-"""Vehicle feed adapters.
-
-Four, covering the shapes a real operator hands over:
-
-  SimulatedFeed      the existing BusSimulator, demoted to one implementation
-  GtfsRealtimeFeed   an upstream GTFS-realtime VehiclePositions URL -- the
-                     standard, and what most agencies expose once asked
-  HttpJsonFeed       a bespoke ITS/VTU JSON API, described by a field map in
-                     configuration rather than by new code
-  PushIngestFeed     backs POST /avl/ingest, for operators who push to you
-
-Swapping between them is TRACKING_FEED in the environment. Only the last three
-set is_live=True, and nothing in this codebase publishes vehicle data as real
-unless the active feed says so.
-"""
+"""Adapters for operator-provided vehicle feeds."""
 
 from __future__ import annotations
 
@@ -26,60 +12,6 @@ import httpx
 from app.tracking.base import VehicleObservation
 
 logger = logging.getLogger("bmtc.tracking.adapters")
-
-
-class SimulatedFeed:
-    """Wraps BusSimulator so the rest of the system does not know it is fake.
-
-    is_live is False and stays False. That single flag is what stops the
-    GTFS-realtime vehicle feed publishing this to journey planners, and what
-    makes GET /tracking/source tell the truth without anyone remembering to
-    update it.
-    """
-
-    name = "simulated"
-    is_live = False
-
-    def __init__(self, predictor: Any = None) -> None:
-        self._predictor = predictor
-
-    async def start(self) -> None:
-        from app.services.tracking_service import bus_simulator
-
-        if self._predictor is not None and not bus_simulator.get_all_buses():
-            await bus_simulator.initialize_buses(
-                self._predictor.routes, self._predictor.distance_service
-            )
-
-    async def stop(self) -> None:
-        return None
-
-    async def poll(self) -> list[VehicleObservation]:
-        from app.services.tracking_service import bus_simulator
-
-        await bus_simulator.advance_if_due()
-        now = datetime.now(timezone.utc)
-        observations: list[VehicleObservation] = []
-        for index, bus in enumerate(bus_simulator.get_all_buses()):
-            observations.append(
-                VehicleObservation(
-                    vehicle_id=f"SIM-{bus['bus_number']}-{bus.get('route_id', index)}",
-                    lat=float(bus["latitude"]),
-                    lon=float(bus["longitude"]),
-                    # The simulator has no notion of observation time; it is
-                    # always current by construction, and saying so here is
-                    # accurate rather than a fudge.
-                    recorded_at=now,
-                    route_number=bus.get("bus_number"),
-                    direction_id=_as_int(bus.get("route_id")),
-                    bearing=bus.get("heading"),
-                    speed_kmph=bus.get("speed_kmh"),
-                    occupancy_pct=bus.get("occupancy_pct"),
-                    source=self.name,
-                    is_live=False,
-                )
-            )
-        return observations
 
 
 class GtfsRealtimeFeed:
@@ -276,9 +208,9 @@ class PushIngestFeed:
 
 def build_feed(kind: str, *, url: str = "", field_map: str = "", predictor: Any = None):
     """Construct the feed named by TRACKING_FEED."""
-    kind = (kind or "simulated").strip().lower()
-    if kind == "simulated":
-        return SimulatedFeed(predictor=predictor)
+    kind = (kind or "disabled").strip().lower()
+    if kind == "disabled":
+        return None
     if kind == "gtfs_rt":
         return GtfsRealtimeFeed(url)
     if kind == "http_json":
@@ -292,7 +224,7 @@ def build_feed(kind: str, *, url: str = "", field_map: str = "", predictor: Any 
     if kind == "push":
         return PushIngestFeed()
     raise ValueError(
-        f"Unknown TRACKING_FEED={kind!r}. Expected one of: simulated, gtfs_rt, http_json, push."
+        f"Unknown TRACKING_FEED={kind!r}. Expected one of: disabled, gtfs_rt, http_json, push."
     )
 
 

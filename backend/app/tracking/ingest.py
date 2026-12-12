@@ -48,6 +48,9 @@ class VehicleIngestService:
             self.feed = None
             return
 
+        if self.feed is None:
+            return
+
         vehicle_store.stale_after_seconds = settings.avl_stale_seconds
         await self.feed.start()
         self._stopping.clear()
@@ -133,7 +136,7 @@ class VehicleIngestService:
                 "status": "unconfigured",
                 "description": (
                     "No vehicle feed is configured, so there are no vehicle positions. "
-                    "Set TRACKING_FEED to simulated, gtfs_rt, http_json or push."
+                    "Set TRACKING_FEED to gtfs_rt, http_json or push."
                 ),
                 **vehicle_store.health(),
             }

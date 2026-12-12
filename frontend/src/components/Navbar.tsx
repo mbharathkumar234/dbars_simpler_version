@@ -38,20 +38,17 @@ export default function Navbar() {
           { to: "/vote", icon: <Vote size={16} />, label: t("nav.vote") },
           { to: "/predict", icon: <Map size={16} />, label: t("nav.predict") },
           { to: "/tickets", icon: <Ticket size={16} />, label: "Tickets" },
-          { to: "/track", icon: <BusFront size={16} />, label: t("nav.track") },
         ] : []),
 
         // Admin-only links — NO depot access
         ...(isAdmin ? [
           { to: "/admin", icon: <BarChart3 size={16} />, label: t("nav.admin") },
-          { to: "/track", icon: <BusFront size={16} />, label: t("nav.track") },
         ] : []),
 
         // Depot-only links — NO admin access
         ...(isDepot ? [
           { to: "/depot", icon: <Truck size={16} />, label: t("nav.depot") },
           { to: "/scanner", icon: <ScanLine size={16} />, label: "Scanner" },
-          { to: "/track", icon: <BusFront size={16} />, label: t("nav.track") },
         ] : []),
       ]
     : [

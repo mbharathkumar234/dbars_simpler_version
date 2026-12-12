@@ -153,20 +153,14 @@ async def service_alerts_protobuf(request: Request) -> Response:
     )
 
 
-def _vehicle_positions_response(*, allow_simulated: bool) -> Response:
+def _vehicle_positions_response() -> Response:
     report = vehicle_ingest.source_report()
     observations = vehicle_store.fresh()
 
-    if not report["is_live"] and not allow_simulated:
+    if not report["is_live"]:
         raise HTTPException(
             status_code=503,
-            detail=(
-                "Vehicle positions are currently produced by a simulation, not a BMTC "
-                "vehicle feed, and are therefore not published as GTFS-realtime. "
-                "GTFS-realtime has no way to mark data as simulated, so a consumer "
-                "ingesting this feed could not tell. Configure TRACKING_FEED with a real "
-                "adapter, or see GET /tracking/source for what is running now."
-            ),
+            detail="No live vehicle feed is configured.",
         )
 
     feed = build_vehicle_positions_feed(observations, feed_prefix=settings.gtfs_feed_prefix)
@@ -192,27 +186,7 @@ async def vehicle_positions_protobuf() -> Response:
     this project and one that fakes a government data feed is exactly this
     check.
     """
-    return _vehicle_positions_response(allow_simulated=False)
-
-
-@realtime_router.get("/vehicle-positions.sim.pb")
-async def vehicle_positions_simulated() -> Response:
-    """The same feed built from simulated positions, for local development.
-
-    On a deliberately different path, and behind GTFS_RT_ALLOW_SIMULATED, so
-    that no consumer can be pointed at simulated data by accident -- a wrong
-    environment variable alone is not enough to make it happen; someone has to
-    have configured this URL on purpose.
-    """
-    if not settings.gtfs_rt_allow_simulated:
-        raise HTTPException(
-            status_code=404,
-            detail=(
-                "Simulated GTFS-realtime output is disabled. Set GTFS_RT_ALLOW_SIMULATED=true "
-                "to enable it for local development."
-            ),
-        )
-    return _vehicle_positions_response(allow_simulated=True)
+    return _vehicle_positions_response()
 
 
 @realtime_router.get("/service-alerts.json")

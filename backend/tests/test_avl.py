@@ -15,7 +15,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from app.ml.blocking import Trip
-from app.tracking.adapters import HttpJsonFeed, SimulatedFeed, build_feed
+from app.tracking.adapters import HttpJsonFeed, build_feed
 from app.tracking.base import VehicleObservation
 from app.tracking.matcher import (
     cumulative_distances,
@@ -73,10 +73,10 @@ def test_push_merge_keeps_the_newest_fix_per_vehicle():
 
 
 # ── adapters ────────────────────────────────────────────────────────────────
-def test_simulated_feed_never_claims_to_be_live():
-    """The one flag every honesty gate in the codebase reads."""
-    assert SimulatedFeed().is_live is False
-    assert build_feed("simulated").is_live is False
+def test_tracking_is_disabled_until_a_real_feed_is_configured():
+    assert build_feed("disabled") is None
+    with pytest.raises(ValueError):
+        build_feed("simulated")
     assert build_feed("gtfs_rt", url="http://example.invalid/feed").is_live is True
     assert build_feed("push").is_live is True
 

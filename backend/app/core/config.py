@@ -58,11 +58,7 @@ class Settings:
     )
     rate_limit_per_minute: int = int(os.getenv("RATE_LIMIT_PER_MINUTE", "120"))
     # ── Vehicle location (AVL) ──────────────────────────────────────────
-    # Which adapter supplies vehicle positions: simulated | gtfs_rt |
-    # http_json | push. Defaults to the simulator so an unconfigured
-    # deployment behaves exactly as before -- and, crucially, keeps declaring
-    # itself simulated rather than quietly appearing live.
-    tracking_feed: str = os.getenv("TRACKING_FEED", "simulated")
+    tracking_feed: str = os.getenv("TRACKING_FEED", "disabled")
     tracking_feed_url: str = os.getenv("TRACKING_FEED_URL", "")
     # JSON object mapping DBARS observation fields to the upstream API's field
     # names, for http_json. Configuration rather than code, because every ITS

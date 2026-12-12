@@ -29,7 +29,12 @@ _unavailable = False  # set once we've confirmed Mongo can't be reached
 def _get_client() -> AsyncIOMotorClient:
     global _client
     if not _client:
-        _client = AsyncIOMotorClient(MONGO_URI, serverSelectionTimeoutMS=MONGO_SERVER_SELECTION_TIMEOUT_MS)
+        credentials = {}
+        if os.getenv("MONGO_USERNAME"):
+            credentials = {"username": os.environ["MONGO_USERNAME"], "password": os.environ["MONGO_PASSWORD"]}
+        _client = AsyncIOMotorClient(
+            MONGO_URI, serverSelectionTimeoutMS=MONGO_SERVER_SELECTION_TIMEOUT_MS, **credentials
+        )
     return _client
 
 

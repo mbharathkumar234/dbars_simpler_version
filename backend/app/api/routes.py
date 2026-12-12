@@ -422,8 +422,8 @@ async def get_tracking_source() -> dict:
 
     report = vehicle_ingest.source_report()
     return {
-        "mode": "live" if report["is_live"] else "simulation",
-        "label": f"{report['feed'] or 'none'} ({'live' if report['is_live'] else 'simulated'})",
+        "mode": "live" if report["is_live"] else "unavailable",
+        "label": f"{report['feed'] or 'none'} ({'live' if report['is_live'] else 'unavailable'})",
         "provider": report["description"],
         **report,
     }

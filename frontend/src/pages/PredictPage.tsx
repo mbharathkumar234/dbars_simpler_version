@@ -1,7 +1,7 @@
 import { FormEvent, useState, useEffect } from "react";
-import { Link, useSearchParams, useNavigate } from "react-router-dom";
+import { useSearchParams, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import { ArrowLeft, ArrowRightLeft, Loader2, Mic, Search, Sparkles, Navigation, Info, Clock, X, Users } from "lucide-react";
+import { ArrowLeft, ArrowRightLeft, Loader2, Mic, Search, Sparkles, Info, Clock, X, Users } from "lucide-react";
 import toast from "react-hot-toast";
 import { useLanguage } from "../contexts/LanguageContext";
 import { useAuth } from "../contexts/AuthContext";
@@ -594,9 +594,6 @@ export default function PredictPage() {
                       <Info size={15} />
                       {showBestRoute ? 'Hide Route Stops' : 'View Route Stops'}
                     </button>
-                    <Link to={`/track?bus=${result.best_match.bus_number}`} className="bento-btn" style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '0.6rem 1.5rem', fontSize: '0.95rem', borderRadius: '12px', background: 'var(--gradient-brand)', color: 'white', boxShadow: 'var(--shadow-brand)' }}>
-                      <Navigation size={16} /> Live Track
-                    </Link>
                   </div>
                 </div>
               )}
@@ -677,9 +674,6 @@ export default function PredictPage() {
                           <Info size={13} />
                           {showLegRoutes[stepIndex] ? 'Hide Stops' : 'View Route'}
                         </button>
-                        <Link to={`/track?bus=${leg.bus_number}`} className="bento-btn secondary" style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '0.45rem 1.1rem', fontSize: '0.85rem', borderRadius: '10px' }}>
-                          <Navigation size={14} /> Live Track
-                        </Link>
                       </div>
                     </div>
                   ))}
@@ -765,23 +759,6 @@ export default function PredictPage() {
                               <span style={{ color: 'var(--brand)', fontWeight: 600, fontSize: '0.88rem' }}>
                                 {alt.total_stops} stops
                               </span>
-                              {busNum && (
-                                <Link
-                                  to={`/track?bus=${encodeURIComponent(busNum)}`}
-                                  className="bento-btn secondary"
-                                  style={{
-                                    textDecoration: 'none',
-                                    display: 'inline-flex',
-                                    alignItems: 'center',
-                                    gap: '6px',
-                                    padding: '0.35rem 0.85rem',
-                                    fontSize: '0.82rem',
-                                    borderRadius: '8px'
-                                  }}
-                                >
-                                  <Navigation size={13} /> Track Bus
-                                </Link>
-                              )}
                             </div>
                           </div>
 

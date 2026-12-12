@@ -11,7 +11,6 @@ import CommuterDashboard from "./pages/CommuterDashboard";
 import VotePage from "./pages/VotePage";
 import PredictPage from "./pages/PredictPage";
 import SharedTripView from "./pages/SharedTripView";
-import LiveTracking from "./pages/LiveTracking";
 import Tickets from "./pages/Tickets";
 import ConductorScanner from "./pages/ConductorScanner";
 import ConductorDuty from "./pages/ConductorDuty";
@@ -60,7 +59,6 @@ function AppRoutes() {
           <Route path="/dashboard" element={<ProtectedRoute><DashboardRouter /></ProtectedRoute>} />
           <Route path="/vote" element={<ProtectedRoute><VotePage /></ProtectedRoute>} />
           <Route path="/predict" element={<ProtectedRoute><PredictPage /></ProtectedRoute>} />
-          <Route path="/track" element={<ProtectedRoute><LiveTracking /></ProtectedRoute>} />
           <Route path="/tickets" element={<ProtectedRoute><Tickets /></ProtectedRoute>} />
 
           {/* Back-office admin views — admin only */}
