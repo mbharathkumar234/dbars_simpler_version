@@ -56,7 +56,10 @@ async def init_db() -> None:
             return
 
         db = _get_client()[DB_NAME]
+        stage = "authenticate"
         try:
+            await db.command("ping")
+            stage = "create indexes"
             await db.users.create_index("email", unique=True)
             await db.votes.create_index([("current_stop", 1), ("destination", 1)])
             await db.votes.create_index([("created_at", -1)])
@@ -107,6 +110,12 @@ async def init_db() -> None:
             await db.audit_events.create_index([("action", 1), ("created_at", -1)])
         except PyMongoError as exc:
             _unavailable = True
+            message = str((getattr(exc, "details", None) or {}).get("errmsg", "")).lower()
+            reason = next((hint for hint in ("bad auth", "authentication failed", "not authorized",
+                                             "not allowed", "not supported", "quota", "limit")
+                           if hint in message), "unspecified")
+            logger.warning("Database bootstrap stage=%s reason=%s expected_database=%s", stage, reason,
+                           DB_NAME == "dbars_public")
             logger.warning(
                 "MongoDB initialization failed (%s, code=%s, category=%s). Account, voting, ticketing, and "
                 "admin/depot features will return 503 until it is available. Route "
