@@ -29,6 +29,7 @@ interface AuthContextType {
 }
 
 interface RegisterData {
+  code: string;
   email: string;
   name: string;
   password: string;
@@ -100,7 +101,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
     if (!res.ok) {
       const err = await res.json().catch(() => ({ detail: "Registration failed" }));
-      throw new Error(err.detail || "Registration failed");
+      throw new Error(typeof err.detail === "string" ? err.detail : "Check your name, email, password and six-digit code.");
     }
     const data = await res.json();
     acceptSession(data);

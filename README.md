@@ -23,7 +23,7 @@ Favourite commute starts with two stops and leave and arrival times in IST. Retu
 
 ```mermaid
 flowchart TD
-  Login[Password or configured Google and email code] --> Session[DBARS session]
+  Login[Verified password or Google] --> Session[DBARS session]
   Session --> Nav[Commuter navigation]
   Nav --> Home[Home and favourite commute]
   Nav --> Search[Find Bus]
@@ -40,7 +40,7 @@ flowchart TD
   Personal --> DB
 ```
 
-Render serves the frontend and FastAPI under one origin. Configure GOOGLE_CLIENT_ID for Google and BREVO_SENDER_EMAIL plus BREVO_API_KEY for email codes in the server environment. Keep secrets out of the frontend and repository. Password login remains available independently. The voting radius includes reported GPS uncertainty.
+Render serves the frontend and FastAPI under one origin. Configure GOOGLE_CLIENT_ID for Google and BREVO_SENDER_EMAIL plus BREVO_API_KEY for email codes in the server environment. Keep secrets out of the frontend and repository. Commuter registration sends a five-minute email code through /auth/commuter/send. POST /auth/register consumes the code and returns a session. Existing commuters verify once with their current password. Login supports Google and verified passwords. Staff password access is unchanged. The voting radius includes reported GPS uncertainty.
 
 
 ```

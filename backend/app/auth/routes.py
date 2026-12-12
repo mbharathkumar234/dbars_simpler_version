@@ -1,12 +1,11 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timezone
 from typing import Any
 
 from bson import ObjectId
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr
 
 from app.auth.auth import (
     create_access_token,
@@ -14,7 +13,6 @@ from app.auth.auth import (
     create_refresh_token,
     decode_token,
     get_current_user,
-    hash_password,
     verify_password,
 )
 from app.db.database import get_db
@@ -56,14 +54,6 @@ async def forget_commute(user: dict = Depends(get_current_user), db=Depends(get_
     return {"commute": None}
 
 
-class RegisterRequest(BaseModel):
-    email: EmailStr
-    password: str = Field(..., min_length=6, max_length=100)
-    name: str = Field(..., min_length=2, max_length=100)
-    # role intentionally absent -- public signup creates commuters only
-    #
-
-
 class LoginRequest(BaseModel):
     email: EmailStr
     password: str
@@ -82,53 +72,6 @@ def _format_user(user_doc: dict[str, Any]) -> dict[str, Any]:
         "preferred_lang": user_doc.get("preferred_lang", "en"),
         "reliability": user_doc.get("reliability", 1.0),
     }
-
-
-@router.post("/register", status_code=status.HTTP_201_CREATED)
-async def register(payload: RegisterRequest) -> dict[str, Any]:
-    """Public user registration. Always assigns role='commuter'."""
-    async for db in get_db():
-        existing = await db.users.find_one({"email": payload.email.lower().strip()})
-        if existing:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="User with this email already exists.",
-            )
-
-        user_doc = {
-            "email": payload.email.lower().strip(),
-            "name": payload.name.strip(),
-            "password_hash": hash_password(payload.password),
-            "role": "commuter",  # Enforce commuter role for public registration
-            "preferred_lang": "en",
-            "reliability": 1.0,
-            "is_active": 1,
-            "created_at": datetime.now(timezone.utc),
-        }
-
-        res = await db.users.insert_one(user_doc)
-        user_doc["_id"] = res.inserted_id
-
-        user_id_str = str(res.inserted_id)
-        access_token = create_access_token(
-            user_id=user_id_str,
-            email=user_doc["email"],
-            role=user_doc["role"],
-            name=user_doc["name"],
-        )
-        refresh_token = create_refresh_token(user_id=user_id_str)
-
-        return {
-            "access_token": access_token,
-            "refresh_token": refresh_token,
-            "token_type": "bearer",
-            "user": _format_user(user_doc),
-        }
-
-    raise HTTPException(
-        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-        detail="Database unavailable.",
-    )
 
 
 def session_for(user: dict) -> dict:
@@ -166,6 +109,8 @@ async def login(payload: LoginRequest) -> dict[str, Any]:
                 detail="User account is inactive.",
             )
 
+        if user.get("role", "commuter") == "commuter" and not user.get("otp_verified_at"):
+            raise HTTPException(403, "Verify your email on Register using your existing password first.")
         return session_for(user)
 
     raise HTTPException(
