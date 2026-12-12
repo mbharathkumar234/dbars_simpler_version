@@ -62,11 +62,6 @@ export default function Login() {
           <p>{t("auth.no_account")} <Link to="/register" className="text-accent">{t("nav.register")}</Link></p>
         </div>
 
-        <div className="auth-demo-hint">
-          <p><strong>Demo accounts:</strong></p>
-          <p>Admin: admin@bmtc.gov.in / admin123</p>
-          <p>Depot: depot@bmtc.gov.in / depot123</p>
-        </div>
       </motion.div>
     </div>
   );

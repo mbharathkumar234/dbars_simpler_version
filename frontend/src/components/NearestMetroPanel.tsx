@@ -39,11 +39,9 @@ export function NearestMetroPanel({ initialStop = "Whitefield ACP Police Station
     }
   }, [initialStop]);
 
-  const pdfViewUrl = "./metro_map_2025.pdf#toolbar=0&navpanes=0&scrollbar=1";
-
   return (
     <div
-      className="bento-card"
+      className="bento-card metro-panel"
       style={{
         padding: "1.5rem",
         marginBottom: "1.5rem",
@@ -166,7 +164,7 @@ export function NearestMetroPanel({ initialStop = "Whitefield ACP Police Station
               <button
                 type="button"
                 className="bento-btn secondary"
-                onClick={() => setInlineZoom((z) => Math.max(z - 25, 75))}
+                onClick={() => setInlineZoom((z) => Math.max(z - 25, 100))}
                 title="Zoom Out (-)"
                 style={{ padding: "4px 10px", fontSize: "0.82rem", fontWeight: 700, borderRadius: "8px" }}
               >
@@ -181,7 +179,7 @@ export function NearestMetroPanel({ initialStop = "Whitefield ACP Police Station
               <button
                 type="button"
                 className="bento-btn secondary"
-                onClick={() => setInlineZoom((z) => Math.min(z + 25, 250))}
+                onClick={() => setInlineZoom((z) => Math.min(z + 25, 600))}
                 title="Zoom In (+)"
                 style={{ padding: "4px 10px", fontSize: "0.82rem", fontWeight: 700, borderRadius: "8px" }}
               >
@@ -225,21 +223,8 @@ export function NearestMetroPanel({ initialStop = "Whitefield ACP Police Station
             </div>
           </div>
 
-          {/* Map display */}
-          <div style={{ height: "420px", overflow: "auto", position: "relative" }}>
-            <div
-              style={{
-                width: `${inlineZoom}%`,
-                height: `${inlineZoom}%`,
-                minWidth: "100%",
-                minHeight: "100%",
-                transition: "width 0.2s ease, height 0.2s ease",
-              }}
-            >
-              <object data={pdfViewUrl} type="application/pdf" width="100%" height="100%" style={{ border: "none" }}>
-                <iframe src={pdfViewUrl} width="100%" height="100%" style={{ border: "none" }} title="Bengaluru Metro Map 2025" />
-              </object>
-            </div>
+          <div className="metro-scroll">
+            <img src="/metro-map.png" alt="Bengaluru Metro lines and stations, 2025" style={{ width: inlineZoom + "%" }} />
           </div>
         </div>
       )}
