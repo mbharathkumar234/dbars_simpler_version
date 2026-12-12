@@ -10,7 +10,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlencode
 
-import httpx
 
 from .text import fuzzy_ratio, normalize_text, repair_route_text
 from functools import lru_cache
@@ -188,6 +187,8 @@ class GoogleMapsDistanceService:
         return self._segment_fallback(origin, destination)
 
     def _fetch_google_segment(self, origin: str, destination: str) -> dict | None:
+        import httpx
+
         params = {
             "origins": self._place_query(origin),
             "destinations": self._place_query(destination),

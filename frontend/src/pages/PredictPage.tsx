@@ -11,7 +11,7 @@ import { SafetyPanel } from "../components/SafetyPanel";
 import { VoiceButton } from "../components/VoiceButton";
 import { parseRouteQuery } from "../utils/parseRouteQuery";
 import { useSearchHistory } from "../hooks/useSearchHistory";
-import { directBuses, loadPaths, selectedStop } from "../services/stopSearch";
+import { previewRoutes, selectedStop, type BusLeg } from "../services/stopSearch";
 import { api } from "../services/api";
 import { apiFetch } from "../lib/apiClient";
 import { RouteMap } from "../components/RouteMap";
@@ -248,11 +248,11 @@ export default function PredictPage() {
   // has just set them can search immediately -- setState is async, and voice
   // search would otherwise run against the previous pair.
   const searchId = useRef(0);
-  const [preview, setPreview] = useState<string[]>([]);
-  useEffect(() => { void loadPaths(); }, []);
+  const [preview, setPreview] = useState<BusLeg[][]>([]);
 
   const resetSearch = () => {
     searchId.current++;
+    setPreview([]);
     setLoading(false);
     setResult(null);
     setError("");
@@ -262,10 +262,7 @@ export default function PredictPage() {
     resetSearch();
     const id = searchId.current;
     setLoading(true);
-    setPreview([]);
-    void directBuses(selectedStop(from), selectedStop(to)).then(buses => {
-      if (id === searchId.current) setPreview(buses);
-    });
+    setPreview(previewRoutes(selectedStop(from), selectedStop(to)));
     try {
       const fetchedPlan = await api.planRoute(from, to, 8);
       if (id !== searchId.current) return;
@@ -365,12 +362,32 @@ export default function PredictPage() {
           </button>
         </form>
 
-        {loading && preview.length > 0 && (
-          <div className="bento-card" role="status">
-            <strong>Direct buses</strong>
-            <p>{preview.join(" · ")}</p>
-            <span className="text-muted">Checking route details and service alerts…</span>
-          </div>
+        {loading && !preview.length && (
+          <p role="status">No exact timetable connection found. Checking other stop names and routes…</p>
+        )}
+
+        {preview.length > 0 && (loading || error || !result?.best_match) && (
+          <section className="bento-card route-preview" role="status">
+            {preview[0].length === 1 ? (
+              <>
+                <strong>Direct buses</strong>
+                <p>{preview.map(legs => legs[0].bus).join(" · ")}</p>
+              </>
+            ) : (
+              <>
+                <strong>{preview[0].length - 1} {preview[0].length === 2 ? "transfer" : "transfers"}</strong>
+                <ol>
+                  {preview[0].map((leg, index) => (
+                    <li key={index}>
+                      {leg.walkMetres > 0 && <small>Change stops · about {leg.walkMetres} m apart in a straight line</small>}
+                      <b>{leg.bus}</b> {leg.from} → {leg.to}
+                    </li>
+                  ))}
+                </ol>
+              </>
+            )}
+            <span className="text-muted">{loading ? "Checking route details and service alerts…" : "Timetable preview only"}</span>
+          </section>
         )}
 
         {/* User's Search History */}
@@ -812,7 +829,7 @@ export default function PredictPage() {
               )}
 
               {/* No results */}
-              {!result.best_match && (!result.alternatives || result.alternatives.length === 0) && (
+              {!preview.length && !result.best_match && (!result.alternatives || result.alternatives.length === 0) && (
                 <div className="bento-card empty-state" style={{ marginTop: '2rem' }}>
                   <p>{t("predict.no_result")}</p>
                   <p className="text-muted">{result.message}</p>

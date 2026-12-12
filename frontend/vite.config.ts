@@ -14,6 +14,11 @@ export default defineConfig({
   },
   build: {
     outDir: "dist",
+    rollupOptions: {
+      output: {
+        manualChunks: { timetable: ["./src/services/paths.json"] }
+      }
+    },
     chunkSizeWarningLimit: 2000
   }
 });

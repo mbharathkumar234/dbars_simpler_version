@@ -1,7 +1,7 @@
 FROM python:3.12-slim AS search
 WORKDIR /catalogue
-COPY backend/app/ml/data_loader.py backend/app/ml/text.py backend/app/ml/
-COPY dataset/routes_cleaned.csv dataset/
+COPY backend/app/ml/data_loader.py backend/app/ml/text.py backend/app/ml/distance.py backend/app/ml/route_geometry.py backend/app/ml/
+COPY dataset/routes_cleaned.csv dataset/stops_cleaned.csv dataset/
 COPY deployment/build_search.py deployment/
 RUN python deployment/build_search.py
 

@@ -1664,3 +1664,10 @@ h1, h2, h3, h4 {
   .metro-viewer strong { width: 100%; text-align: center; }
   .metro-viewer header { justify-content: center; }
 }
+
+.route-preview { margin-bottom: 1rem; }
+.route-preview ol { margin: .75rem 0; padding: 0; list-style: none; }
+.route-preview li { padding: .5rem 0; overflow-wrap: anywhere; }
+.route-preview li + li { border-top: 1px solid var(--line-strong); }
+.route-preview b { color: var(--brand-strong); margin-right: .4rem; }
+.route-preview small { display: block; margin-bottom: .3rem; }
