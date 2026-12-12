@@ -1,3 +1,4 @@
+import CommuterLogin from "../components/CommuterLogin";
 import { FormEvent, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
@@ -42,6 +43,7 @@ export default function Login() {
           <p>{t("auth.login_subtitle")}</p>
         </div>
 
+        <CommuterLogin />
         <form onSubmit={handleSubmit} className="auth-form">
           <div className="form-group">
             <label>{t("auth.email")}</label>

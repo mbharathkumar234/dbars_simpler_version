@@ -16,7 +16,10 @@ export interface User {
 
 export type Gender = "male" | "female" | "transgender" | "prefer_not_to_say";
 
+type Session = { access_token: string; refresh_token: string; user: User };
+
 interface AuthContextType {
+  acceptSession: (data: Session) => void;
   user: User | null;
   token: string | null;
   loading: boolean;
@@ -43,6 +46,7 @@ const AuthContext = createContext<AuthContextType>({
   user: null,
   token: null,
   loading: true,
+  acceptSession: () => {},
   login: async () => {},
   register: async () => {},
   logout: () => {},
@@ -72,6 +76,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .finally(() => setLoading(false));
   }, [token]);
 
+  const acceptSession = (data: Session) => {
+    localStorage.setItem("bmtc-token", data.access_token);
+    localStorage.setItem("bmtc-refresh", data.refresh_token);
+    setToken(data.access_token);
+    setUser(data.user);
+  };
+
   const login = async (email: string, password: string) => {
     const res = await apiFetch(`/auth/login`, {
       method: "POST",
@@ -83,10 +94,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       throw new Error(err.detail || "Login failed");
     }
     const data = await res.json();
-    localStorage.setItem("bmtc-token", data.access_token);
-    localStorage.setItem("bmtc-refresh", data.refresh_token);
-    setToken(data.access_token);
-    setUser(data.user);
+    acceptSession(data);
   };
 
   const register = async (regData: RegisterData) => {
@@ -106,10 +114,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       throw new Error(err.detail || "Registration failed");
     }
     const data = await res.json();
-    localStorage.setItem("bmtc-token", data.access_token);
-    localStorage.setItem("bmtc-refresh", data.refresh_token);
-    setToken(data.access_token);
-    setUser(data.user);
+    acceptSession(data);
   };
 
   const logout = () => {
@@ -125,6 +130,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         user,
         token,
         loading,
+        acceptSession,
         login,
         register,
         logout,

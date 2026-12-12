@@ -152,6 +152,24 @@ async def register(payload: RegisterRequest) -> dict[str, Any]:
     )
 
 
+def session_for(user: dict) -> dict:
+    user_id_str = str(user["_id"])
+    access_token = create_access_token(
+        user_id=user_id_str,
+        email=user["email"],
+        role=user.get("role", "commuter"),
+        name=user.get("name", ""),
+    )
+    refresh_token = create_refresh_token(user_id=user_id_str)
+
+    return {
+        "access_token": access_token,
+        "refresh_token": refresh_token,
+        "token_type": "bearer",
+        "user": _format_user(user),
+    }
+
+
 @router.post("/login")
 async def login(payload: LoginRequest) -> dict[str, Any]:
     """Authenticate user with email and password."""
@@ -169,21 +187,7 @@ async def login(payload: LoginRequest) -> dict[str, Any]:
                 detail="User account is inactive.",
             )
 
-        user_id_str = str(user["_id"])
-        access_token = create_access_token(
-            user_id=user_id_str,
-            email=user["email"],
-            role=user.get("role", "commuter"),
-            name=user.get("name", ""),
-        )
-        refresh_token = create_refresh_token(user_id=user_id_str)
-
-        return {
-            "access_token": access_token,
-            "refresh_token": refresh_token,
-            "token_type": "bearer",
-            "user": _format_user(user),
-        }
+        return session_for(user)
 
     raise HTTPException(
         status_code=status.HTTP_503_SERVICE_UNAVAILABLE,

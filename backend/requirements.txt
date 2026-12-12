@@ -26,3 +26,4 @@ gtfs-realtime-bindings==2.2.0
 
 # Document parser for technical specifications and defense notes (.docx)
 python-docx>=1.1.0
+google-auth[requests]>=2.38,<3

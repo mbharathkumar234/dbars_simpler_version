@@ -23,6 +23,7 @@ from app.api.conductor import (
 from app.api.sms import router as sms_router
 from app.api.safety import router as safety_router
 from app.auth.routes import router as auth_router
+from app.auth.commuter import router as commuter_auth
 from app.core.config import settings
 from app.core.rate_limit import RateLimitMiddleware
 from app.db.database import db_available, init_db
@@ -151,6 +152,7 @@ def create_app() -> FastAPI:
     # Register all routers
     app.include_router(predict_router)
     app.include_router(auth_router)
+    app.include_router(commuter_auth)
     app.include_router(votes_router)
     app.include_router(admin_router)
     app.include_router(tracking_router)
