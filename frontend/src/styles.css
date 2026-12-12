@@ -1671,3 +1671,45 @@ h1, h2, h3, h4 {
 .route-preview li + li { border-top: 1px solid var(--line-strong); }
 .route-preview b { color: var(--brand-strong); margin-right: .4rem; }
 .route-preview small { display: block; margin-bottom: .3rem; }
+
+.route-disclosure { margin-block: 1rem; }
+.route-disclosure > summary {
+  cursor: pointer;
+  padding: 1rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  background: var(--surface-strong);
+  font-weight: 700;
+}
+.commuter-tabs { display: none; }
+@media (max-width: 1140px) {
+  .app-shell:has(.commuter-tabs) { padding-bottom: calc(6rem + env(safe-area-inset-bottom)); }
+  .commuter-tabs {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 900;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    background: var(--surface-strong);
+    backdrop-filter: blur(24px);
+    border-top: 1px solid var(--line-strong);
+    padding: 5px 4px calc(5px + env(safe-area-inset-bottom));
+  }
+  .commuter-tabs a {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+    gap: 4px;
+    min-height: 56px;
+    padding: 4px 2px;
+    color: var(--text);
+    text-decoration: none;
+    font-size: clamp(11px, 3vw, 13px);
+    font-weight: 600;
+    overflow-wrap: anywhere;
+    border-radius: 12px;
+  }
+  .commuter-tabs a[aria-current] { background: var(--gradient-brand-subtle); color: var(--brand-strong); }
+}

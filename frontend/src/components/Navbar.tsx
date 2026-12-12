@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   BusFront, Map, Vote, BarChart3, Globe, LogOut, Menu, X, Truck, User,
   Sparkles, Ticket, ScanLine, Settings, Info, HelpCircle, UserCircle,
-  ChevronRight, Home, Navigation, Bot
+  ClipboardList, ChevronRight, Home, Navigation, Bot
 } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
 import { useLanguage, LANGUAGE_LABELS, type Language } from "../contexts/LanguageContext";
@@ -29,7 +29,13 @@ export default function Navbar() {
 
   if (!isAuthenticated && location.pathname === "/") return null;
 
-  const navLinks = isAuthenticated
+  const commuter = user?.role === "commuter";
+  const navLinks = commuter ? [
+    { to: "/dashboard", icon: <Home size={19} />, label: t("nav.home") },
+    { to: "/predict", icon: <Map size={19} />, label: t("nav.predict") },
+    { to: "/vote", icon: <Vote size={19} />, label: t("nav.vote") },
+    { to: "/requests", icon: <ClipboardList size={19} />, label: t("vote.my_votes") },
+  ] : isAuthenticated
     ? [
         { to: "/dashboard", icon: <Sparkles size={16} />, label: t("nav.home") },
 
@@ -64,6 +70,7 @@ export default function Navbar() {
   const go = (path: string) => { setMenuOpen(false); navigate(path); };
 
   return (
+    <>
     <header className="topbar">
       <Link to="/" className="brand" style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', textDecoration: 'none' }}>
         <div className="brand-icon"><BusFront size={20} /></div>
@@ -178,6 +185,7 @@ export default function Navbar() {
                 </div>
                 {[
                   { icon: <Map size={16} style={{ color: 'var(--brand)' }} />, label: "🔍 Enlarge & View Metro Map 2025", action: () => { setMenuOpen(false); setShowMetroModal(true); } },
+                  ...(commuter ? [{ icon: <Ticket size={16} />, label: "Tickets", action: () => go("/tickets") }] : []),
                   { icon: <UserCircle size={16} />, label: "Profile", action: () => go("/dashboard") },
                   { icon: <Settings size={16} />, label: "Settings", action: () => {} },
                   { icon: <Info size={16} />, label: "About DBARS", action: () => {} },
@@ -244,5 +252,15 @@ export default function Navbar() {
       {/* Metro Map PDF Viewer Modal */}
       <MetroMapModal isOpen={showMetroModal} onClose={() => setShowMetroModal(false)} />
     </header>
+    {commuter && !menuOpen && (
+      <nav className="commuter-tabs" aria-label="Commuter">
+        {navLinks.map(({ to, label, icon }) => (
+          <Link key={to} to={to} aria-current={location.pathname === to ? "page" : undefined}>
+            {icon}<span>{label}</span>
+          </Link>
+        ))}
+      </nav>
+    )}
+    </>
   );
 }

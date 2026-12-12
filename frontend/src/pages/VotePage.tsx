@@ -39,7 +39,8 @@ async function readLocation() {
     accuracy: fix.coords.accuracy, timestamp: fix.timestamp };
 }
 
-export default function VotePage() {
+export default function VotePage({ historyOnly = false }: { historyOnly?: boolean }) {
+  const [historyStatus, setHistoryStatus] = useState("");
   const { token } = useAuth();
   const { t } = useLanguage();
   const navigate = useNavigate();
@@ -49,7 +50,7 @@ export default function VotePage() {
   const currentStop = boarding?.current_stop || "";
 
   useEffect(() => {
-    if (!token) return;
+    if (!token || historyOnly) return;
     let active = true;
     setBoarding(null);
     setLocationMessage("Finding your boarding stop…");
@@ -74,7 +75,7 @@ export default function VotePage() {
     }
     void detect();
     return () => { active = false; };
-  }, [token, attempt]);
+  }, [token, attempt, historyOnly]);
   const [destination, setDestination] = useState("");
   // timePref is the enum value sent to the backend: any|morning_peak|afternoon|evening_peak|night
   const [timePref, setTimePref] = useState("morning_peak");
@@ -105,11 +106,17 @@ export default function VotePage() {
   const loadData = () => {
     if (!token) return;
     
-    // grab my recent votes so I can see what I already submitted
-    apiFetch(`/votes/my?limit=10`, { headers: { Authorization: `Bearer ${token}` } })
-      .then((r) => r.json())
-      .then((data) => setPersonalVotes(data.votes || []))
-      .catch(() => {});
+    if (historyOnly) {
+      setHistoryStatus("Loading requests…");
+      apiFetch("/votes/my?limit=100", { headers: { Authorization: "Bearer " + token } })
+        .then(response => {
+          if (!response.ok) throw new Error();
+          return response.json();
+        })
+        .then(data => { setPersonalVotes(data.votes); setHistoryStatus(""); })
+        .catch(() => setHistoryStatus("Could not load requests. Please refresh."));
+      return;
+    }
 
     // pull the big community aggregation to show what's hot right now
     apiFetch(`/votes/aggregate?days=7`)
@@ -118,7 +125,7 @@ export default function VotePage() {
       .catch(() => {});
   };
 
-  useEffect(loadData, [token]);
+  useEffect(loadData, [token, historyOnly]);
 
   /** Ask which bus is allocated to a stop pair. Stops are passed in rather
    *  than read from state because the form clears itself after a vote. */
@@ -196,6 +203,46 @@ export default function VotePage() {
       setLoading(false);
     }
   };
+
+  if (historyOnly) return (
+    <div className="vote-page">
+      <AllocatedBusPanel allocation={allocation} loading={allocationLoading} error={allocationError} t={t} />
+      <div className="bento-card" style={{ padding: '2rem' }}>
+        <h1 className="bento-title">{t("vote.my_votes")}</h1>
+        <p role="status">{historyStatus}</p>
+        <Link to="/vote" className="text-accent">{t("nav.vote")} →</Link>
+        {historyStatus ? null : personalVotes.length === 0 ? (
+          <p className="text-muted">No requests yet</p>
+        ) : (
+          <div className="trending-list">
+            {personalVotes.map((v: any) => (
+              <div key={v.id} className="trending-item">
+                {v.created_at && <small>{new Date(v.created_at).toLocaleDateString()}</small>}
+                {v.is_flagged === 1 && <small> · Under review</small>}
+                <div className="trending-route">{v.current_stop} → {v.destination}</div>
+                <div style={{ display: 'flex', gap: '8px', alignItems: 'center', marginTop: '8px', flexWrap: 'wrap' }}>
+                  <span className="vote-time-badge">{v.time_preference}</span>
+                  <Link to={`/predict?from=${encodeURIComponent(v.current_stop)}&to=${encodeURIComponent(v.destination)}`} className="bento-btn" style={{ padding: '4px 12px', fontSize: '0.8rem', height: 'auto', textDecoration: 'none' }}>
+                    <Map size={12} style={{ marginRight: '4px' }} /> View Route
+                  </Link>
+                  <button
+                    type="button"
+                    className="bento-btn secondary"
+                    style={{ padding: '4px 12px', fontSize: '0.8rem', height: 'auto' }}
+                    disabled={allocationLoading}
+                    onClick={() => loadAllocation(v.current_stop, v.destination)}
+                    title={t("vote.allocation_check")}
+                  >
+                    <Bus size={12} style={{ marginRight: '4px' }} /> {t("vote.allocation_title")}
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
 
   return (
     <div className="page-container">
@@ -487,37 +534,7 @@ export default function VotePage() {
               )}
             </div>
 
-            {/* My personal vote history */}
-            <div className="bento-card" style={{ padding: '2rem' }}>
-              <h3 className="bento-title" style={{ fontSize: '1.2rem' }}>{t("vote.my_votes")}</h3>
-              {personalVotes.length === 0 ? (
-                <p className="text-muted">No votes yet</p>
-              ) : (
-                <div className="trending-list">
-                  {personalVotes.slice(0, 5).map((v: any) => (
-                    <div key={v.id} className="trending-item">
-                      <div className="trending-route">{v.current_stop} → {v.destination}</div>
-                      <div style={{ display: 'flex', gap: '8px', alignItems: 'center', marginTop: '8px', flexWrap: 'wrap' }}>
-                        <span className="vote-time-badge">{v.time_preference}</span>
-                        <Link to={`/predict?from=${encodeURIComponent(v.current_stop)}&to=${encodeURIComponent(v.destination)}`} className="bento-btn" style={{ padding: '4px 12px', fontSize: '0.8rem', height: 'auto', textDecoration: 'none' }}>
-                          <Map size={12} style={{ marginRight: '4px' }} /> View Route
-                        </Link>
-                        <button
-                          type="button"
-                          className="bento-btn secondary"
-                          style={{ padding: '4px 12px', fontSize: '0.8rem', height: 'auto' }}
-                          disabled={allocationLoading}
-                          onClick={() => loadAllocation(v.current_stop, v.destination)}
-                          title={t("vote.allocation_check")}
-                        >
-                          <Bus size={12} style={{ marginRight: '4px' }} /> {t("vote.allocation_title")}
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
+            <Link className="secondary-button" to="/requests">{t("vote.my_votes")} →</Link>
           </div>
         </div>
       </motion.div>

@@ -1,7 +1,7 @@
 {
   "nav": {
     "home": "Home",
-    "vote": "Vote for Route",
+    "vote": "Request Bus",
     "predict": "Find Bus",
     "track": "Track Bus",
     "dashboard": "Dashboard",
@@ -69,7 +69,7 @@
     "gender_shakti_ok": "Your tickets on ordinary (non-AC) services will be issued free under the Shakti scheme."
   },
   "vote": {
-    "title": "Vote for Your Route",
+    "title": "Request Bus",
     "subtitle": "Help shape the BMTC network by telling us where you need buses the most",
     "current_stop": "Where are you?",
     "destination": "Where do you want to go?",
@@ -79,11 +79,11 @@
     "time_afternoon": "Afternoon (12-4 PM)",
     "time_evening": "Evening Peak (5-9 PM)",
     "time_night": "Night (9 PM+)",
-    "submit": "Submit Vote",
+    "submit": "Submit request",
     "submitting": "Submitting...",
     "success": "Vote recorded! Thank you for helping improve BMTC.",
     "flagged": "Your vote was flagged for review. Please avoid repeat voting.",
-    "my_votes": "My Recent Votes",
+    "my_votes": "My Requests",
     "community_demand": "Community Demand",
     "total_votes": "Total Votes",
     "your_votes": "Your Votes",

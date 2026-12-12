@@ -5,6 +5,7 @@ import { Vote, Map, BarChart3, Star, Bell, Truck, ScanLine } from "lucide-react"
 import { useAuth } from "../contexts/AuthContext";
 import { useLanguage } from "../contexts/LanguageContext";
 import { apiFetch } from "../lib/apiClient";
+import { Disclosure } from "../components/Disclosure";
 import { NearestMetroPanel } from "../components/NearestMetroPanel";
 import { FavoriteCommutePanel } from "../components/FavoriteCommutePanel";
 
@@ -29,7 +30,7 @@ export default function CommuterDashboard() {
   }, [token]);
 
   const quickActions = [
-    { to: "/vote", icon: <Vote size={24} />, label: t("nav.vote"), color: "#f43f5e", desc: "Vote for new bus routes" },
+    { to: "/vote", icon: <Vote size={24} />, label: t("nav.vote"), color: "#f43f5e", desc: "Tell us where you need a bus" },
     { to: "/predict", icon: <Map size={24} />, label: t("nav.predict"), color: "#6366f1", desc: "Find best bus connection" },
   ];
 
@@ -58,26 +59,28 @@ export default function CommuterDashboard() {
         {token && <FavoriteCommutePanel key={user?.id} token={token} />}
 
         {/* Namma Metro Station & Map Finder Widget */}
+        <Disclosure label="Nearby Metro">
         <NearestMetroPanel
           initialStop="Marathahalli"
           title="🚈 Nearest Namma Metro Station & 2025 Map"
           showSearch={true}
         />
 
-        {/* Recent Votes */}
+        </Disclosure>
+        <Link className="secondary-button" to="/tickets">Tickets</Link>
         <div className="dashboard-section bento-card">
           <div className="justify-between items-center flex mb-4">
             <h2 className="bento-title" style={{ marginBottom: 0 }}>
               <Vote size={20} /> {t("vote.my_votes")}
             </h2>
-            <Link to="/vote" className="secondary-button" style={{ padding: '0.4rem 0.8rem', fontSize: '0.8rem' }}>
+            <Link to="/requests" className="secondary-button" style={{ padding: '0.4rem 0.8rem', fontSize: '0.8rem' }}>
               View all →
             </Link>
           </div>
 
           {myVotes.length === 0 ? (
             <div className="empty-state">
-              <p>No votes yet. <Link to="/vote" className="text-accent">Cast your first vote!</Link></p>
+              <p>No requests yet. <Link to="/vote" className="text-accent">Request a bus</Link></p>
             </div>
           ) : (
             <div className="vote-history-list">

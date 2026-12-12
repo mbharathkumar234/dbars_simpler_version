@@ -4,7 +4,42 @@
 
 A production-style full-stack web app that predicts the best BMTC bus number from a commuter's current stop and destination bus stop, and turns commuter votes into demand-driven bus allocation for depot managers. The project trains from `dataset/routes_cleaned.csv`, exposes FastAPI prediction endpoints, and ships a polished React + TypeScript dashboard.
 
+## Commuter navigation
+
+| Tab | URL | Behaviour |
+| --- | --- | --- |
+| Home | /dashboard | Saved commute, recent requests, nearby metro and ticket access |
+| Find Bus | /predict | Immediate timetable preview followed by ranked results, route stops and map |
+| Request Bus | /vote | Detect the boarding stop and recheck location on submission |
+| My Requests | /requests | Show up to 100 recent personal requests, route links and allocation checks without requesting GPS |
+
+The same four links appear in the desktop header and in a fixed bottom bar at widths up to 1140 px. Tickets remain available at /tickets. Staff navigation is separate.
+
+Open **Other options** to compare additional buses. **Nearby Metro** loads on expansion. The search API retains its route comparisons for other clients. The commuter page hides confidence percentages and redundant comparison tabs.
+
 ## Architecture
+
+```mermaid
+flowchart TD
+  Login[Password or configured Google and email code] --> Session[DBARS session]
+  Session --> Nav[Commuter navigation]
+  Nav --> Home[Home and favourite commute]
+  Nav --> Search[Find Bus]
+  Search --> Local[On-device timetable preview]
+  Search --> API[FastAPI route prediction]
+  Search --> Metro[On-demand metro lookup]
+  Nav --> Request[Request Bus]
+  Request --> GPS[Boarding stop and 50 m GPS check]
+  GPS --> Votes[Vote validation and repeat checks]
+  Votes --> DB[(MongoDB)]
+  DB --> Accepted[Accepted demand for depot managers]
+  Nav --> History[My Requests]
+  History --> Personal[Authenticated votes/my and allocation queries]
+  Personal --> DB
+```
+
+Render serves the frontend and FastAPI under one origin. Configure GOOGLE_CLIENT_ID for Google and BREVO_SENDER_EMAIL plus BREVO_API_KEY for email codes in the server environment. Keep secrets out of the frontend and repository. Password login remains available independently. The voting radius includes reported GPS uncertainty.
+
 
 ```
 frontend/              React, TypeScript, Tailwind, Framer Motion UI
@@ -15,7 +50,7 @@ deployment/            Render config, Nginx config
 docker-compose.yml     Backend, frontend, and MongoDB (for account/voting/ticketing/admin features)
 ```
 
-The backend trains on startup and stores model metrics in `backend/artifacts/metrics.json`. The frontend calls the REST API for autocomplete, prediction, metrics, e-ticketing, and live tracking.
+The backend trains on startup and stores model metrics in `backend/artifacts/metrics.json`. The browser searches the generated stop catalogue locally. The API supplies detailed journeys, requests, metrics and tickets.
 
 ## ML Strategy
 
@@ -159,7 +194,7 @@ Or run them in two separate PowerShell terminals:
 | :--- | :--- | :--- | :--- |
 | **System Admin** | `admin@bmtc.gov.in` | `admin123` | Full dashboard, fleet analytics, Shakti scheme claims, audit logs, fleet observability |
 | **Depot Manager** | `depot@bmtc.gov.in` | `depot123` | Blocking scenarios, crew duty planning, waybills & depot rosters |
-| **Commuter / Public** | Any new signup | *(User chosen)* | Route prediction, real-time tracking, voting, e-ticket booking, digital pass QR |
+| **Commuter / Public** | Any new signup | *(User chosen)* | Find Bus, Request Bus, My Requests, ticket access |
 
 ---
 

@@ -57,6 +57,7 @@ function AppRoutes() {
 
           {/* Commuter routes - basic stuff */}
           <Route path="/dashboard" element={<ProtectedRoute><DashboardRouter /></ProtectedRoute>} />
+          <Route path="/requests" element={<ProtectedRoute roles={["commuter"]}><VotePage key="history" historyOnly /></ProtectedRoute>} />
           <Route path="/vote" element={<ProtectedRoute><VotePage /></ProtectedRoute>} />
           <Route path="/predict" element={<ProtectedRoute><PredictPage /></ProtectedRoute>} />
           <Route path="/tickets" element={<ProtectedRoute><Tickets /></ProtectedRoute>} />

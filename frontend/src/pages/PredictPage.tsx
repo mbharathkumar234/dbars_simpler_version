@@ -6,6 +6,7 @@ import toast from "react-hot-toast";
 import { useLanguage } from "../contexts/LanguageContext";
 import { useAuth } from "../contexts/AuthContext";
 import { AutocompleteInput } from "../components/AutocompleteInput";
+import { Disclosure } from "../components/Disclosure";
 import { NearestMetroPanel } from "../components/NearestMetroPanel";
 import { SafetyPanel } from "../components/SafetyPanel";
 import { VoiceButton } from "../components/VoiceButton";
@@ -16,7 +17,6 @@ import { api } from "../services/api";
 import { apiFetch } from "../lib/apiClient";
 import { RouteMap } from "../components/RouteMap";
 import type { PredictionResponse } from "../types/api";
-import { RouteViewTabs } from "../components/RouteViewTabs";
 
 function RouteStopsPanel({ routePath, fromStop, toStop, busNumber }: {
   routePath: string[];
@@ -252,6 +252,7 @@ export default function PredictPage() {
 
   const resetSearch = () => {
     searchId.current++;
+    setShowAllOptions(false);
     setPreview([]);
     setLoading(false);
     setResult(null);
@@ -425,13 +426,13 @@ export default function PredictPage() {
 
         {/* Default Nearest Metro Finder Widget when no search active */}
         {!result && (
-          <div style={{ marginTop: '2rem' }}>
+          <Disclosure label="Nearby Metro">
             <NearestMetroPanel
               initialStop={destination || "Marathahalli"}
               title="🚈 Namma Metro Connection Finder"
               showSearch={true}
             />
-          </div>
+          </Disclosure>
         )}
 
         {/* Real, moderated service disruption alerts affecting this
@@ -495,9 +496,6 @@ export default function PredictPage() {
                           {result.best_match.distance_km} km
                         </div>
                       )}
-                      <div className="confidence-badge" style={{ background: 'var(--gradient-brand-subtle)', border: '1px solid var(--brand)', color: 'var(--brand-strong)', padding: '4px 12px', borderRadius: '20px', fontSize: '0.82rem', fontWeight: 700 }}>
-                        {((result.best_match.confidence ?? result.best_match.relevance_score ?? 0) <= 1 ? (result.best_match.confidence ?? result.best_match.relevance_score ?? 0) * 100 : (result.best_match.confidence ?? result.best_match.relevance_score ?? 0)).toFixed(1)}% {t("predict.confidence")}
-                      </div>
                     </div>
                   </div>
 
@@ -594,11 +592,7 @@ export default function PredictPage() {
                     </div>
                   </div>
 
-                  {/* 🚈 First-mile: nearest metro to the boarding stop.
-                      Previously only the destination end had this panel --
-                      a commuter deciding whether to walk to a nearby metro
-                      station instead of (or in addition to) the bus needs
-                      this at the START of the trip too, not just the end. */}
+                  <Disclosure label="Nearby Metro">
                   <div style={{ marginTop: '1.25rem' }}>
                     <NearestMetroPanel
                       initialStop={result.best_match.matched_current_stop || currentStop}
@@ -615,7 +609,7 @@ export default function PredictPage() {
                       showSearch={false}
                     />
                   </div>
-
+                  </Disclosure>
                   {/* Inline full route stops panel */}
                   <AnimatePresence>
                     {showBestRoute && (
@@ -639,18 +633,6 @@ export default function PredictPage() {
                     </button>
                   </div>
                 </div>
-              )}
-
-
-
-              {/* Two readings of the same candidate set -- fewest changes vs
-                  shortest ride. They disagree often enough that showing only
-                  one hid the trade-off from the commuter. */}
-              {result.views && (
-                <RouteViewTabs
-                  fewestTransfers={result.views.fewest_transfers}
-                  leastDistance={result.views.least_distance}
-                />
               )}
 
               {/* Alternative Route Steps */}
@@ -725,17 +707,8 @@ export default function PredictPage() {
 
               {/* Other options section — Displays ALL predicted direct and connecting buses */}
               {result.alternatives && result.alternatives.length > 1 && (
-                <div className="bento-card" style={{ padding: '2rem', marginTop: '2rem' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem', flexWrap: 'wrap', gap: '10px' }}>
-                    <div>
-                      <h3 className="bento-title" style={{ fontSize: '1.25rem', margin: 0 }}>
-                        Other Direct & Connecting Bus Options
-                      </h3>
-                      <span className="text-muted" style={{ fontSize: '0.88rem' }}>
-                        Found {result.alternatives.length - 1} additional bus route{result.alternatives.length - 1 > 1 ? 's' : ''} connecting these stops
-                      </span>
-                    </div>
-
+                <Disclosure label={"Other options (" + (result.alternatives.length - 1) + ")"}>
+                  <div style={{ marginBlock: "1rem" }}>
                     {result.alternatives.length - 1 > 4 && (
                       <button
                         type="button"
@@ -825,7 +798,7 @@ export default function PredictPage() {
                       </button>
                     </div>
                   )}
-                </div>
+                </Disclosure>
               )}
 
               {/* No results */}
