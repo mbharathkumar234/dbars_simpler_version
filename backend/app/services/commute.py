@@ -22,7 +22,7 @@ class FavoriteCommute(BaseModel):
     current_stop: StopName
     destination: StopName
     outbound: JourneyTimes
-    inbound: JourneyTimes
+    inbound: JourneyTimes | None = None
 
 
 def commute_match(profile: dict | None, current_stop: str, destination: str, now: datetime) -> bool | None:
@@ -34,7 +34,9 @@ def commute_match(profile: dict | None, current_stop: str, destination: str, now
     if trip == route:
         leg = profile["outbound"]
     elif trip == route[::-1]:
-        leg = profile["inbound"]
+        leg = profile.get("inbound")
+        if not leg:
+            return None
     else:
         return False
     start, end = leg["board_from"], leg["board_until"]

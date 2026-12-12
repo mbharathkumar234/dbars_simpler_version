@@ -17,7 +17,7 @@ DB_NAME = os.getenv("MONGO_DB_NAME", "bmtc")
 # the whole app for half a minute before failing. This project's core
 # route-prediction feature needs no database at all (see init_db()'s
 # docstring), so an absent Mongo instance should degrade the
-# account/voting/ticketing/admin features quickly and clearly instead.
+# account/voting/admin features quickly and clearly instead.
 MONGO_SERVER_SELECTION_TIMEOUT_MS = int(os.getenv("MONGO_SERVER_SELECTION_TIMEOUT_MS", "3000"))
 
 _client: AsyncIOMotorClient | None = None
@@ -43,7 +43,7 @@ async def init_db() -> None:
 
     IMPORTANT: the bus-route-prediction feature (BMTCBusPredictor) is
     CSV/in-memory only and needs no database whatsoever -- only the
-    account, voting, ticketing, and admin/depot features use MongoDB.
+    account, voting, and admin/depot features use MongoDB.
     Previously, a missing MongoDB instance crashed (or, worse, hung for the
     driver's 30s default timeout and then crashed) the ENTIRE app at
     startup, taking the route predictor down with it even though it has no
@@ -95,19 +95,6 @@ async def init_db() -> None:
             # retention principles set out in Phase 1's data governance
             # document (notifications: 90 days there too).
             await db.usage_events.create_index("created_at", expireAfterSeconds=90 * 24 * 60 * 60)
-            # ── conductor waybills and onboard ticketing ──
-            await db.waybills.create_index([("conductor_id", 1), ("status", 1)])
-            await db.waybills.create_index([("depot", 1), ("duty_date", -1)])
-            await db.waybills.create_index("waybill_id", unique=True)
-            # THE index that makes offline ticketing safe. The device replays
-            # its queue until acknowledged; without this, a retried batch is
-            # counted again and the day's revenue is overstated.
-            await db.conductor_tickets.create_index(
-                [("waybill_id", 1), ("client_ticket_uuid", 1)], unique=True
-            )
-            await db.conductor_tickets.create_index([("waybill_id", 1)])
-            await db.travel_passes.create_index("pass_id", unique=True)
-            await db.travel_passes.create_index([("status", 1), ("expires_at", 1)])
             # Audit entries are NOT given a TTL, unlike usage_events above.
             # These record who moved money; a retention window on them would
             # be a retention window on accountability.
@@ -122,7 +109,7 @@ async def init_db() -> None:
             logger.warning("Database bootstrap stage=%s reason=%s expected_database=%s", stage, reason,
                            DB_NAME == "dbars_public")
             logger.warning(
-                "MongoDB initialization failed (%s, code=%s, category=%s). Account, voting, ticketing, and "
+                "MongoDB initialization failed (%s, code=%s, category=%s). Account, voting, and "
                 "admin/depot features will return 503 until it is available. Route "
                 "prediction is unaffected -- it does not use a database.",
                 type(exc).__name__, getattr(exc, "code", None),

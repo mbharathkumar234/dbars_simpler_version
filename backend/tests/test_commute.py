@@ -56,3 +56,11 @@ def test_private_commute_endpoints():
     users.find_one.assert_awaited_once_with({"_id": oid}, {"favorite_commute": 1})
     assert client.delete(path).json()["commute"] is None
     users.update_one.assert_awaited_with({"_id": oid}, {"$unset": {"favorite_commute": ""}})
+
+
+def test_one_way_commute_has_no_return_time_evidence():
+    from app.services.commute import FavoriteCommute
+    saved = FavoriteCommute.model_validate({k: v for k, v in COMMUTE.items() if k != "inbound"}).model_dump()
+    morning = datetime(2026, 12, 10, 2, 30, tzinfo=timezone.utc)
+    assert commute_match(saved, "Majestic", "Silk Board", morning) is True
+    assert commute_match(saved, "Silk Board", "Majestic", morning) is None

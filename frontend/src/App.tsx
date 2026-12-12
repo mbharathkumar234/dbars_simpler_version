@@ -11,9 +11,6 @@ import CommuterDashboard from "./pages/CommuterDashboard";
 import VotePage from "./pages/VotePage";
 import PredictPage from "./pages/PredictPage";
 import SharedTripView from "./pages/SharedTripView";
-import Tickets from "./pages/Tickets";
-import ConductorScanner from "./pages/ConductorScanner";
-import ConductorDuty from "./pages/ConductorDuty";
 import AdminDashboard from "./pages/AdminDashboard";
 import DepotDashboard from "./pages/DepotDashboard";
 import Navbar from "./components/Navbar";
@@ -60,17 +57,12 @@ function AppRoutes() {
           <Route path="/requests" element={<ProtectedRoute roles={["commuter"]}><VotePage key="history" historyOnly /></ProtectedRoute>} />
           <Route path="/vote" element={<ProtectedRoute><VotePage /></ProtectedRoute>} />
           <Route path="/predict" element={<ProtectedRoute><PredictPage /></ProtectedRoute>} />
-          <Route path="/tickets" element={<ProtectedRoute><Tickets /></ProtectedRoute>} />
 
           {/* Back-office admin views — admin only */}
           <Route path="/admin" element={<ProtectedRoute roles={["admin"]}><AdminDashboard /></ProtectedRoute>} />
 
           {/* Depot operations views — depot_manager only */}
           <Route path="/depot" element={<ProtectedRoute roles={["depot_manager"]}><DepotDashboard /></ProtectedRoute>} />
-          <Route path="/scanner" element={<ProtectedRoute roles={["depot_manager", "conductor"]}><ConductorScanner /></ProtectedRoute>} />
-          {/* The conductor's actual job: sign on, issue tickets, sign off,
-              remit cash. The scanner above only verifies passes. */}
-          <Route path="/duty" element={<ProtectedRoute roles={["conductor", "admin"]}><ConductorDuty /></ProtectedRoute>} />
 
           {/* Catch-all to keep people from hitting 404s */}
           <Route path="*" element={<Navigate to="/" />} />

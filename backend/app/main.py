@@ -10,16 +10,10 @@ from app.api.routes import router as predict_router
 from app.api.votes import router as votes_router
 from app.api.admin import router as admin_router
 from app.api.tracking import router as tracking_router, avl_router
-from app.api.tickets import router as tickets_router
 from app.api.metro import router as metro_router
 from app.api.crowding import router as crowding_router
 from app.api.alerts import router as alerts_router
 from app.api.gtfs import router as gtfs_router, realtime_router as gtfs_realtime_router
-from app.api.conductor import (
-    router as conductor_router,
-    depot_router as conductor_depot_router,
-    office_router as conductor_office_router,
-)
 from app.api.sms import router as sms_router
 from app.api.safety import router as safety_router
 from app.auth.routes import router as auth_router
@@ -43,7 +37,6 @@ async def lifespan(app: FastAPI):
         ("dataset_path", settings.dataset_path),
         ("stop_coordinates_path", settings.stop_coordinates_path),
         ("metro_dataset_path", settings.metro_dataset_path),
-        ("fares_dataset_path", settings.fares_dataset_path),
     ]:
         if not path.exists():
             logger.error("Required dataset file missing: %s (%s)", name, path)
@@ -111,7 +104,7 @@ async def lifespan(app: FastAPI):
         await _seed_default_admin()
     else:
         logger.warning(
-            "Starting without MongoDB: account, voting, ticketing, and admin/depot "
+            "Starting without MongoDB: account, voting, and admin/depot "
             "features are unavailable until it is reachable. Route prediction is unaffected."
         )
     try:
@@ -156,7 +149,6 @@ def create_app() -> FastAPI:
     app.include_router(votes_router)
     app.include_router(admin_router)
     app.include_router(tracking_router)
-    app.include_router(tickets_router)
     app.include_router(metro_router)
     app.include_router(crowding_router)
     app.include_router(alerts_router)
@@ -165,9 +157,6 @@ def create_app() -> FastAPI:
     app.include_router(gtfs_router)
     app.include_router(gtfs_realtime_router)
     app.include_router(avl_router)
-    app.include_router(conductor_router)
-    app.include_router(conductor_depot_router)
-    app.include_router(conductor_office_router)
 
     return app
 

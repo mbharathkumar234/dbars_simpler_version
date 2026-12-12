@@ -12,8 +12,6 @@ services:
         value: ../dataset/stops_cleaned.csv
       - key: METRO_DATASET_PATH
         value: ../dataset/bengaluru_metro_network.csv
-      - key: FARES_DATASET_PATH
-        value: ../dataset/fares.json
       - key: METRO_PDF_PATH
         value: ../dataset/Metro_Map_2025_-_Bengaluru_City.pdf
       - key: ARTIFACT_DIR
@@ -21,7 +19,7 @@ services:
       - key: RATE_LIMIT_PER_MINUTE
         value: 120
       - key: MONGO_URI
-        # Account, voting, ticketing, and admin/depot features use MongoDB
+        # Account, voting, and admin/depot features use MongoDB
         # (backend/app/db/database.py); route prediction does not and is
         # unaffected either way. Render has no built-in managed MongoDB, so
         # set this to a real connection string (e.g. a MongoDB Atlas free

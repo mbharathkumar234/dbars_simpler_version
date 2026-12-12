@@ -8,14 +8,16 @@ A production-style full-stack web app that predicts the best BMTC bus number fro
 
 | Tab | URL | Behaviour |
 | --- | --- | --- |
-| Home | /dashboard | Saved commute, recent requests, nearby metro and ticket access |
+| Home | /dashboard | Saved commute, recent requests and nearby metro |
 | Find Bus | /predict | Immediate timetable preview followed by ranked results, route stops and map |
 | Request Bus | /vote | Detect the boarding stop and recheck location on submission |
 | My Requests | /requests | Show up to 100 recent personal requests, route links and allocation checks without requesting GPS |
 
-The same four links appear in the desktop header and in a fixed bottom bar at widths up to 1140 px. Tickets remain available at /tickets. Staff navigation is separate.
+The same four links appear in the desktop header and in a fixed bottom bar at widths up to 1140 px. Staff navigation is separate.
 
 Open **Other options** to compare additional buses. **Nearby Metro** loads on expansion. The search API retains its route comparisons for other clients. The commuter page hides confidence percentages and redundant comparison tabs.
+
+Favourite commute starts with two stops and leave and arrival times in IST. Return trips and time ranges are optional. Existing saved intervals are preserved.
 
 ## Architecture
 
@@ -47,10 +49,10 @@ backend/               FastAPI app, validation, rate limiting, ML services
 backend/app/ml/        CSV preprocessing, TF-IDF index, hybrid route ranker
 dataset/routes_cleaned.csv     BMTC route-direction training catalogue
 deployment/            Render config, Nginx config
-docker-compose.yml     Backend, frontend, and MongoDB (for account/voting/ticketing/admin features)
+docker-compose.yml     Backend, frontend, and MongoDB (for account/voting/admin features)
 ```
 
-The backend trains on startup and stores model metrics in `backend/artifacts/metrics.json`. The browser searches the generated stop catalogue locally. The API supplies detailed journeys, requests, metrics and tickets.
+The backend trains on startup and stores model metrics in `backend/artifacts/metrics.json`. The browser searches the generated stop catalogue locally. The API supplies detailed journeys, requests and metrics.
 
 ## ML Strategy
 
@@ -75,8 +77,6 @@ GET  /routes
 GET  /metrics
 GET  /autocomplete
 GET  /tracking/buses
-POST /api/tickets/purchase
-POST /api/tickets/verify
 ```
 
 ### Open data (GTFS)
@@ -115,21 +115,6 @@ GET  /depot/blocking-plan             minimum fleet and dead kilometres
 POST /depot/blocking-scenario         what a timetable change costs in buses
 GET  /depot/crew-plan                 daily duties needed to staff those blocks
 POST /depot/crew-scenario             what a crew-agreement change costs in duties
-GET  /depot/waybills                  conductor waybills, open and closed, variances
-```
-
-### Conductor, passes and revenue
-
-```
-POST /conductor/sign-on               open a waybill
-POST /conductor/tickets/issue         one onboard sale
-POST /conductor/tickets/sync          drain the device's offline queue (idempotent)
-POST /conductor/sign-off              close the waybill, reconcile cash
-POST /conductor/verify-pass           signed-token verification, offline-capable
-GET  /conductor/pass-revocations      the list a scanner caches
-POST /depot/passes                    issue a signed travel pass
-GET  /admin/shakti/claim              Shakti boardings and reimbursement value
-GET  /admin/revenue/reconciliation    cash vs digital vs pass vs scheme
 GET  /admin/audit                     who did what, when
 ```
 
@@ -192,9 +177,9 @@ Or run them in two separate PowerShell terminals:
 
 | Role | Email | Password | Permissions & Features |
 | :--- | :--- | :--- | :--- |
-| **System Admin** | `admin@bmtc.gov.in` | `admin123` | Full dashboard, fleet analytics, Shakti scheme claims, audit logs, fleet observability |
-| **Depot Manager** | `depot@bmtc.gov.in` | `depot123` | Blocking scenarios, crew duty planning, waybills & depot rosters |
-| **Commuter / Public** | Any new signup | *(User chosen)* | Find Bus, Request Bus, My Requests, ticket access |
+| **System Admin** | `admin@bmtc.gov.in` | `admin123` | Full dashboard, fleet analytics, audit logs, fleet observability |
+| **Depot Manager** | `depot@bmtc.gov.in` | `depot123` | Blocking scenarios, crew duty planning, depot rosters |
+| **Commuter / Public** | Any new signup | *(User chosen)* | Find Bus, Request Bus, My Requests |
 
 ---
 
@@ -223,7 +208,7 @@ python -m pip install -r requirements.txt
 
 - **Standalone vs Database-backed features:**
   - **Core Bus Route Prediction (`BMTCBusPredictor`):** Works 100% standalone and in-memory from `dataset/routes_cleaned.csv`. It requires no database at all.
-  - **Accounts, Login, Voting, E-Ticketing, and Depot/Admin:** Require MongoDB running on `mongodb://localhost:27017`.
+  - **Accounts, Login, Voting, and Depot/Admin:** Require MongoDB running on `mongodb://localhost:27017`.
 - **Important Startup Order:** Always start MongoDB **before** launching `uvicorn`. If the backend starts while MongoDB is offline, it activates circuit-breaker fallback mode (503 for auth). If this happens, start MongoDB and restart `uvicorn`.
 
 To start MongoDB with Docker:
@@ -297,7 +282,7 @@ npm run build
 - **Fix:** Launch **Docker Desktop** from the Windows Start menu, wait until its engine finishes starting (icon turns steady green in the system tray), then re-run `docker compose up -d mongo`.
 
 #### 2. Red toast: "This feature requires a database connection, which is currently unavailable..."
-- **Cause:** You tried to login, register, or access tickets while MongoDB was not running, or `uvicorn` was started before MongoDB was ready.
+- **Cause:** You tried to log in or register while MongoDB was not running, or `uvicorn` was started before MongoDB was ready.
 - **Fix:**
   1. Verify MongoDB is running: `docker compose up -d mongo`
   2. Seed data if not already done: `python -m app.db.seed` (from `backend/` with `.venv` active)
@@ -346,11 +331,9 @@ Key environment configuration:
 DATASET_PATH=/app/dataset/routes_cleaned.csv
 STOP_COORDINATES_PATH=/app/dataset/stops_cleaned.csv
 METRO_DATASET_PATH=/app/dataset/bengaluru_metro_network.csv
-FARES_DATASET_PATH=/app/dataset/fares.json
 ARTIFACT_DIR=/app/artifacts
 CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173,https://localhost
 RATE_LIMIT_PER_MINUTE=120
 MONGO_URI=mongodb://mongo:27017
 JWT_SECRET_KEY=your-secure-jwt-secret
-PASS_VERIFICATION_SECRET=your-pass-secret
 ```

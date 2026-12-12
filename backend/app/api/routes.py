@@ -394,14 +394,6 @@ async def depot_route_names(
     return {"routes": await blocking_plan_service.known_routes(q, limit=limit)}
 
 
-# The conductor pass verifier used to live here. It computed an HMAC it never
-# consulted, decided validity from whether the pass id ended in "FAIL", returned
-# a hardcoded passenger name, and padded its own response time so that
-# "Offline Local Cryptographic Scan" would look measured. It has been replaced
-# by real signed-token verification in app/services/pass_service.py, exposed at
-# the same POST /conductor/verify-pass path from app/api/conductor.py.
-
-
 @router.get("/tracking/source")
 async def get_tracking_source() -> dict:
     """Report what is actually powering /tracking/buses right now.

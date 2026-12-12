@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
-import { Vote, Map, BarChart3, Star, Bell, Truck, ScanLine } from "lucide-react";
+import { Vote, Map } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
 import { useLanguage } from "../contexts/LanguageContext";
 import { apiFetch } from "../lib/apiClient";
@@ -13,7 +13,7 @@ export default function CommuterDashboard() {
   const { user, token } = useAuth();
   const { t } = useLanguage();
   const [myVotes, setMyVotes] = useState<any[]>([]);
-  const [notifications, setNotifications] = useState<any[]>([]);
+
 
   useEffect(() => {
     if (!token) return;
@@ -67,7 +67,6 @@ export default function CommuterDashboard() {
         />
 
         </Disclosure>
-        <Link className="secondary-button" to="/tickets">Tickets</Link>
         <div className="dashboard-section bento-card">
           <div className="justify-between items-center flex mb-4">
             <h2 className="bento-title" style={{ marginBottom: 0 }}>

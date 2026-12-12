@@ -9,12 +9,8 @@ export interface User {
   preferred_lang?: string;
   phone?: string;
   reliability?: number;
-  gender?: Gender | null;
-  /** Null (not false) when the server could not determine it — see /auth/me. */
-  shakti_eligible?: boolean | null;
 }
 
-export type Gender = "male" | "female" | "transgender" | "prefer_not_to_say";
 
 type Session = { access_token: string; refresh_token: string; user: User };
 
@@ -39,7 +35,6 @@ interface RegisterData {
   phone?: string;
   preferred_lang?: string;
   role?: string;
-  gender?: Gender | "";
 }
 
 const AuthContext = createContext<AuthContextType>({
@@ -98,16 +93,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const register = async (regData: RegisterData) => {
-    // The select's "not chosen" value is an empty string, which the server's
-    // gender enum rejects. Drop the key entirely rather than sending "" —
-    // absent means "not answered", which is exactly what happened.
-    const { gender, ...rest } = regData;
-    const body = gender ? { ...rest, gender } : rest;
-
     const res = await apiFetch(`/auth/register`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
+      body: JSON.stringify(regData),
     });
     if (!res.ok) {
       const err = await res.json().catch(() => ({ detail: "Registration failed" }));

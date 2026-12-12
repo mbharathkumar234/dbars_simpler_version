@@ -4,12 +4,45 @@ import { AutocompleteInput } from "./AutocompleteInput";
 import { apiFetch } from "../lib/apiClient";
 
 const emptyTimes = { board_from: "", board_until: "", arrive_from: "", arrive_until: "" };
-const emptyCommute = { current_stop: "", destination: "", outbound: emptyTimes, inbound: emptyTimes };
-type Commute = typeof emptyCommute;
-const timeFields = [
-  ["board_from", "Board from"], ["board_until", "Board until"],
-  ["arrive_from", "Get off from"], ["arrive_until", "Get off until"],
-] as const;
+type Times = typeof emptyTimes;
+type Commute = { current_stop: string; destination: string; outbound: Times; inbound: Times | null };
+const emptyCommute: Commute = { current_stop: "", destination: "", outbound: emptyTimes, inbound: null };
+
+function TripTimes({ title, value, onChange }: {
+  title: string; value: Times; onChange: (times: Times) => void;
+}) {
+  const [ranges, setRanges] = useState(value.board_from !== value.board_until || value.arrive_from !== value.arrive_until);
+  return (
+    <fieldset className="min-w-0 grid gap-2">
+      <legend className="font-semibold mb-2">{title}</legend>
+      <div className="grid grid-cols-2 gap-3">
+        {(["board", "arrive"] as const).map(kind => {
+          const from = (kind + "_from") as keyof Times;
+          const until = (kind + "_until") as keyof Times;
+          const label = kind === "board" ? "Leave" : "Arrive";
+          return (
+            <div className="min-w-0 grid gap-2" key={kind}>
+              <label className="form-group">{label}{ranges && " from"}
+                <input type="time" required value={value[from]} onChange={event => {
+                  const time = event.target.value;
+                  onChange({ ...value, [from]: time, [until]: ranges ? value[until] : time });
+                }} />
+              </label>
+              {ranges && <label className="form-group">{label} by
+                <input type="time" required value={value[until]}
+                  onChange={event => onChange({ ...value, [until]: event.target.value })} />
+              </label>}
+            </div>
+          );
+        })}
+      </div>
+      <button type="button" className="text-accent justify-self-start" onClick={() => {
+        if (ranges) onChange({ ...value, board_until: value.board_from, arrive_until: value.arrive_from });
+        setRanges(!ranges);
+      }}>{ranges ? "Use exact times" : "Use time ranges"}</button>
+    </fieldset>
+  );
+}
 
 async function requestCommute(token: string, method: string, commute?: Commute): Promise<Commute | null> {
   const response = await apiFetch("/auth/me/commute", {
@@ -24,7 +57,8 @@ async function requestCommute(token: string, method: string, commute?: Commute):
 
 export function FavoriteCommutePanel({ token }: { token: string }) {
   const [draft, setDraft] = useState(emptyCommute);
-  const [saved, setSaved] = useState(false);
+  const [saved, setSaved] = useState<Commute | null>(null);
+  const [editing, setEditing] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -37,7 +71,7 @@ export function FavoriteCommutePanel({ token }: { token: string }) {
     requestCommute(token, "GET").then(commute => {
       if (!active) return;
       setDraft(commute ?? emptyCommute);
-      setSaved(Boolean(commute));
+      setSaved(commute);
       setLoading(false);
     }).catch(error => { if (active) setMessage(error.message); });
     return () => { active = false; };
@@ -49,7 +83,8 @@ export function FavoriteCommutePanel({ token }: { token: string }) {
     try {
       const commute = await requestCommute(token, method, method === "PUT" ? draft : undefined);
       setDraft(commute ?? emptyCommute);
-      setSaved(Boolean(commute));
+      setSaved(commute);
+      setEditing(false);
       setMessage(commute ? "Favorite commute saved." : "Favorite commute removed.");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not update your commute.");
@@ -61,10 +96,18 @@ export function FavoriteCommutePanel({ token }: { token: string }) {
   return (
     <section className="dashboard-section bento-card">
       <h2 className="bento-title"><Star size={20} /> Favorite commute</h2>
-      <p className="text-muted mb-4">Save your usual trip and return times in Bengaluru time (IST). A matching route and boarding time help confirm your vote. Other trips are welcome too.</p>
       {loading ? (
         message ? <button className="secondary-button" onClick={() => setAttempt(n => n + 1)}>Retry loading commute</button>
           : <p>Loading commute…</p>
+      ) : !editing ? (
+        <div className="grid gap-3">
+          <p>{saved ? saved.current_stop + " → " + saved.destination : "Save your usual stops and travel times. This is optional."}</p>
+          <button className="secondary-button justify-self-start" onClick={() => {
+            setDraft(saved ?? emptyCommute);
+            setMessage("");
+            setEditing(true);
+          }}>{saved ? "Edit commute" : "Add commute"}</button>
+        </div>
       ) : (
         <form onSubmit={event => { event.preventDefault(); void update("PUT"); }}>
           <fieldset disabled={busy} className="grid gap-4">
@@ -74,22 +117,17 @@ export function FavoriteCommutePanel({ token }: { token: string }) {
               <AutocompleteInput label="Daily destination stop" kind="stop" placeholder="Choose a stop" remember={false}
                 value={draft.destination} onChange={destination => setDraft({ ...draft, destination })} />
             </div>
-            <p className="text-muted">For an exact time, use the same start and end. An end before the start means the window crosses midnight.</p>
-            {(["outbound", "inbound"] as const).map(leg => (
-              <fieldset key={leg}>
-                <legend className="font-semibold mb-2">{leg === "outbound" ? "Outbound trip" : "Return trip"}</legend>
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                  {timeFields.map(([key, label]) => (
-                    <label className="form-group" key={key}>{label}
-                      <input type="time" required value={draft[leg][key]} onChange={event =>
-                        setDraft({ ...draft, [leg]: { ...draft[leg], [key]: event.target.value } })} />
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
-            ))}
+            <TripTimes title="Going there · IST" value={draft.outbound}
+              onChange={outbound => setDraft({ ...draft, outbound })} />
+            {draft.inbound && <TripTimes title="Coming back · IST" value={draft.inbound}
+              onChange={inbound => setDraft({ ...draft, inbound })} />}
+            <button type="button" className="secondary-button justify-self-start"
+              onClick={() => setDraft({ ...draft, inbound: draft.inbound ? null : emptyTimes })}>
+              {draft.inbound ? "Remove return trip" : "+ Add return trip"}
+            </button>
             <div className="flex flex-wrap gap-3">
               <button type="submit" className="primary-button">Save commute</button>
+              <button type="button" className="secondary-button" onClick={() => { setEditing(false); setMessage(""); }}>Cancel</button>
               {saved && <button type="button" className="secondary-button" onClick={() => void update("DELETE")}>Remove commute</button>}
             </div>
           </fieldset>

@@ -21,28 +21,11 @@ class Settings:
     dataset_path: Path = Path(os.getenv("DATASET_PATH", WORKSPACE_DIR / "dataset" / "routes_cleaned.csv"))
     stop_coordinates_path: Path = Path(os.getenv("STOP_COORDINATES_PATH", WORKSPACE_DIR / "dataset" / "stops_cleaned.csv"))
     metro_dataset_path: Path = Path(os.getenv("METRO_DATASET_PATH", WORKSPACE_DIR / "dataset" / "bengaluru_metro_network.csv"))
-    fares_dataset_path: Path = Path(os.getenv("FARES_DATASET_PATH", WORKSPACE_DIR / "dataset" / "fares.json"))
     metro_pdf_path: Path = Path(os.getenv("METRO_PDF_PATH", WORKSPACE_DIR / "dataset" / "Metro_Map_2025_-_Bengaluru_City.pdf"))
     depot_dataset_path: Path = Path(os.getenv("DEPOT_DATASET_PATH", WORKSPACE_DIR / "dataset" / "BMTC_depot_place_zone.xlsx"))
     artifact_dir: Path = Path(os.getenv("ARTIFACT_DIR", BACKEND_DIR / "artifacts"))
     google_maps_api_key: str = os.getenv("GOOGLE_MAPS_API_KEY", "")
     jwt_secret_key: str = os.getenv("JWT_SECRET_KEY", "")
-    # Signs e-ticket QR tokens. Deliberately separate from JWT_SECRET_KEY so a
-    # ticket token can never be a valid session credential even if the type
-    # check below it were ever bypassed -- two independent barriers, not one.
-    # Falls back to JWT_SECRET_KEY only when unset, so existing deployments
-    # keep working; see app/auth/auth.py.
-    ticket_signing_key: str = os.getenv("TICKET_SIGNING_KEY", "")
-    pass_verification_secret: str = os.getenv("PASS_VERIFICATION_SECRET", "")
-    # Signs travel-pass tokens. A third domain, separate from both the session
-    # key and the ticket key, because a pass is a long-lived bearer credential
-    # verified OFFLINE on a device in a bus -- the key most likely to end up
-    # cached somewhere it should not be.
-    pass_signing_key: str = os.getenv("PASS_SIGNING_KEY", "")
-    # Demo mode for the conductor scanner: accepts unsigned pass ids so a
-    # presentation works before any real pass has been issued. Every response
-    # is labelled demo_mode=true, and it defaults OFF.
-    demo_pass_mode: bool = os.getenv("DEMO_PASS_MODE", "false").strip().lower() == "true"
     # Twilio's account auth token, used to verify the X-Twilio-Signature on
     # inbound SMS webhooks. Unset means POST /sms/webhook refuses to process
     # anything -- see app/api/sms.py. Use POST /sms/query to exercise the same

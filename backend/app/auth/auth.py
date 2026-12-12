@@ -53,44 +53,13 @@ else:
         "deploying, or before running with more than one worker."
     )
  
-# E-ticket QR tokens are signed with their own key so that a ticket can never
-# double as a session credential. If TICKET_SIGNING_KEY isn't set we derive a
-# distinct key from SECRET_KEY rather than reusing it verbatim -- still
-# separate domains, still zero configuration required to run locally.
-if settings.ticket_signing_key:
-    TICKET_SECRET_KEY = settings.ticket_signing_key
-else:
-    TICKET_SECRET_KEY = hashlib.sha256(f"ticket-domain:{SECRET_KEY}".encode()).hexdigest()
-
-# Travel passes get a third domain key, on the same reasoning that separated
-# ticket signing from session signing: a pass is a long-lived bearer credential
-# a conductor verifies OFFLINE, so its signing key is the one most likely to
-# end up cached on a device in a bus. Keeping it distinct means a compromised
-# pass key cannot mint sessions or e-tickets.
-if settings.pass_signing_key:
-    PASS_SECRET_KEY = settings.pass_signing_key
-else:
-    PASS_SECRET_KEY = hashlib.sha256(f"pass-domain:{SECRET_KEY}".encode()).hexdigest()
 
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_SECONDS = 60 * 60 * 24  # 24 hours for demo convenience
 REFRESH_TOKEN_EXPIRE_SECONDS = 60 * 60 * 24 * 7  # 7 days
 
-# Token `type` values. These are the single source of truth -- api/tickets.py
-# and auth/routes.py import them rather than repeating string literals.
-#
-# They exist as constants because they were previously duplicated as bare
-# strings across three files and drifted: tickets.py minted tokens typed
-# "qr_ticket" while get_current_user rejected "ticket", so the guard was dead
-# code and a ticket QR token authenticated successfully as a user session.
 TOKEN_TYPE_ACCESS = "access"
 TOKEN_TYPE_REFRESH = "refresh"
-TOKEN_TYPE_TICKET = "qr_ticket"
-TOKEN_TYPE_PASS = "travel_pass"
-
-# A pass is valid for a season, not a session. The expiry is carried in the
-# token itself so a conductor's device can check it with no network at all.
-PASS_TOKEN_MAX_SECONDS = 60 * 60 * 24 * 400
  
  
 class UserRole(str, Enum):
@@ -98,10 +67,6 @@ class UserRole(str, Enum):
     ADMIN = "admin"
     DEPOT_MANAGER = "depot_manager"
     CONDUCTOR = "conductor"
-    # Drivers were absent from this system entirely -- no role, no surface,
-    # invisible to every dashboard -- while being half of every crew duty the
-    # scheduler counts. The role exists now so a waybill can name the driver on
-    # the bus, which is the first thing a depot asks of a duty record.
     DRIVER = "driver"
  
  
@@ -156,43 +121,6 @@ def create_token(
     return f"{header}.{payload}.{signature}"
 
 
-def create_ticket_token(data: dict[str, Any], expires_seconds: int) -> str:
-    """Mint an e-ticket QR token: ticket-domain key, ticket-domain type."""
-    return create_token({**data, "type": TOKEN_TYPE_TICKET}, expires_seconds, secret=TICKET_SECRET_KEY)
-
-
-def decode_ticket_token(token: str) -> dict[str, Any]:
-    """Verify an e-ticket QR token. Rejects anything not typed as a ticket."""
-    payload = decode_token(token, secret=TICKET_SECRET_KEY)
-    if payload.get("type") != TOKEN_TYPE_TICKET:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not a ticket token.")
-    return payload
-
-
-def create_pass_token(data: dict[str, Any], expires_seconds: int) -> str:
-    """Mint a travel-pass token: pass-domain key, pass-domain type.
-
-    This is what a conductor's scanner verifies, and it is designed to be
-    verifiable with no network: the signature proves the pass was issued by
-    BMTC, and the expiry inside it proves it is still in season. Only
-    revocation -- a lost or refunded pass -- needs a list synced from the
-    server, and that list is small because it holds only the revoked ids.
-    """
-    return create_token(
-        {**data, "type": TOKEN_TYPE_PASS},
-        min(expires_seconds, PASS_TOKEN_MAX_SECONDS),
-        secret=PASS_SECRET_KEY,
-    )
-
-
-def decode_pass_token(token: str) -> dict[str, Any]:
-    """Verify a travel-pass token. Rejects anything not typed as a pass."""
-    payload = decode_token(token, secret=PASS_SECRET_KEY)
-    if payload.get("type") != TOKEN_TYPE_PASS:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not a pass token.")
-    return payload
-
-
 def decode_token(token: str, secret: str | None = None) -> dict[str, Any]:
     """Decode and verify a JWT token. Raises HTTPException on failure."""
     try:
@@ -242,11 +170,6 @@ async def get_current_user(request: Request) -> dict[str, Any]:
         )
     token = auth_header[7:]
     payload = decode_token(token)
-    # Allow-list, not deny-list. A deny-list is what let this through before:
-    # it named "refresh" and "ticket" explicitly, but tickets are actually
-    # typed "qr_ticket", so ticket tokens sailed past the guard. Anything that
-    # is not positively an access token is rejected here, so a new token type
-    # added elsewhere can never silently become a session credential.
     if payload.get("type", TOKEN_TYPE_ACCESS) != TOKEN_TYPE_ACCESS:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

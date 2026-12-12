@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   BusFront, Map, Vote, BarChart3, Globe, LogOut, Menu, X, Truck, User,
-  Sparkles, Ticket, ScanLine, Settings, Info, HelpCircle, UserCircle,
+  Sparkles, Settings, Info, HelpCircle, UserCircle,
   ClipboardList, ChevronRight, Home, Navigation, Bot
 } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
@@ -43,7 +43,6 @@ export default function Navbar() {
         ...(!isAdmin && !isDepot ? [
           { to: "/vote", icon: <Vote size={16} />, label: t("nav.vote") },
           { to: "/predict", icon: <Map size={16} />, label: t("nav.predict") },
-          { to: "/tickets", icon: <Ticket size={16} />, label: "Tickets" },
         ] : []),
 
         // Admin-only links — NO depot access
@@ -54,7 +53,6 @@ export default function Navbar() {
         // Depot-only links — NO admin access
         ...(isDepot ? [
           { to: "/depot", icon: <Truck size={16} />, label: t("nav.depot") },
-          { to: "/scanner", icon: <ScanLine size={16} />, label: "Scanner" },
         ] : []),
       ]
     : [
@@ -79,8 +77,8 @@ export default function Navbar() {
           <small>Demand Based Bus Allocation &amp; Routing System</small>
         </div>
         {isAuthenticated && (
-          <span className={`portal-badge ${location.pathname.startsWith('/admin') ? 'admin' : (location.pathname.startsWith('/depot') || location.pathname.startsWith('/scanner')) ? 'depot' : 'commuter'}`} style={{ marginLeft: '0.25rem' }}>
-            {location.pathname.startsWith('/admin') ? 'Admin Portal' : (location.pathname.startsWith('/depot') || location.pathname.startsWith('/scanner')) ? 'Depot Ops' : 'Commuter Portal'}
+          <span className={`portal-badge ${location.pathname.startsWith('/admin') ? 'admin' : location.pathname.startsWith('/depot') ? 'depot' : 'commuter'}`} style={{ marginLeft: '0.25rem' }}>
+            {location.pathname.startsWith('/admin') ? 'Admin Portal' : location.pathname.startsWith('/depot') ? 'Depot Ops' : 'Commuter Portal'}
           </span>
         )}
       </Link>
@@ -185,7 +183,6 @@ export default function Navbar() {
                 </div>
                 {[
                   { icon: <Map size={16} style={{ color: 'var(--brand)' }} />, label: "🔍 Enlarge & View Metro Map 2025", action: () => { setMenuOpen(false); setShowMetroModal(true); } },
-                  ...(commuter ? [{ icon: <Ticket size={16} />, label: "Tickets", action: () => go("/tickets") }] : []),
                   { icon: <UserCircle size={16} />, label: "Profile", action: () => go("/dashboard") },
                   { icon: <Settings size={16} />, label: "Settings", action: () => {} },
                   { icon: <Info size={16} />, label: "About DBARS", action: () => {} },

@@ -58,15 +58,7 @@
     "register_btn": "Create Account",
     "no_account": "Don't have an account?",
     "has_account": "Already have an account?",
-    "forgot": "Forgot password?",
-    "gender": "Gender",
-    "gender_unset": "Select (optional)",
-    "gender_female": "Female",
-    "gender_male": "Male",
-    "gender_transgender": "Transgender",
-    "gender_private": "Prefer not to say",
-    "gender_why": "Used only to apply the Karnataka Shakti scheme, which gives free bus travel to women and transgender passengers. Nothing else in DBARS uses it.",
-    "gender_shakti_ok": "Your tickets on ordinary (non-AC) services will be issued free under the Shakti scheme."
+    "forgot": "Forgot password?"
   },
   "vote": {
     "title": "Request Bus",
@@ -180,9 +172,5 @@
     "route": "Route",
     "bus": "Bus",
     "stop": "Stop"
-  },
-  "tickets": {
-    "shakti_badge": "FREE — Shakti scheme",
-    "shakti_value": "Fare value ₹{v} claimed from the State"
   }
 }

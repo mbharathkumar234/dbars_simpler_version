@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.auth.auth import UserRole, get_current_user, require_role
 from app.db.database import get_db
+from app.services import audit_service
 from app.services.analytics_service import get_pilot_metrics
 
 router = APIRouter(prefix="/admin", tags=["admin"])
@@ -336,3 +337,13 @@ async def fraud_alerts(
             })
 
     return {"flagged_votes": rows, "suspicious_users": sus_users}
+
+
+@router.get("/audit")
+async def audit_log(
+    limit: int = Query(100, ge=1, le=500),
+    action: str = Query("", max_length=40),
+    user: dict = Depends(require_role(UserRole.ADMIN)),
+) -> dict:
+    """Who did what, when. Admin only."""
+    return {"status": "ok", "events": await audit_service.recent(limit=limit, action=action)}
