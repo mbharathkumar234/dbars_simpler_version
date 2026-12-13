@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import logging
+from datetime import datetime, timezone
+from app.api.activity import record
 from typing import Any
 
 from bson import ObjectId
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
 from pydantic import BaseModel, EmailStr
 
 from app.auth.auth import (
@@ -74,7 +76,9 @@ def _format_user(user_doc: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def session_for(user: dict) -> dict:
+def session_for(user: dict, background: BackgroundTasks | None, method: str) -> dict:
+    if background is not None:
+        background.add_task(record, str(user["_id"]), user.get("role", "commuter"), method, datetime.now(timezone.utc))
     user_id_str = str(user["_id"])
     access_token = create_access_token(
         user_id=user_id_str,
@@ -93,7 +97,7 @@ def session_for(user: dict) -> dict:
 
 
 @router.post("/login")
-async def login(payload: LoginRequest) -> dict[str, Any]:
+async def login(payload: LoginRequest, background: BackgroundTasks = None) -> dict[str, Any]:
     """Authenticate user with email and password."""
     async for db in get_db():
         user = await db.users.find_one({"email": payload.email.lower().strip()})
@@ -111,7 +115,7 @@ async def login(payload: LoginRequest) -> dict[str, Any]:
 
         if user.get("role", "commuter") == "commuter" and not user.get("otp_verified_at"):
             raise HTTPException(403, "Verify your email on Register using your existing password first.")
-        return session_for(user)
+        return session_for(user, background, "password")
 
     raise HTTPException(
         status_code=status.HTTP_503_SERVICE_UNAVAILABLE,

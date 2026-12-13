@@ -460,6 +460,17 @@ async def predict(payload: PredictRequest, request: Request, background_tasks: B
     from app.services.alerts_service import get_active_alerts
     from app.db.database import db_available
     from app.services.analytics_service import log_event
+    from app.api.activity import record
+    from datetime import datetime, timezone
+
+    if request.headers.get("authorization"):
+        try:
+            account = await get_current_user(request)
+        except HTTPException:
+            pass  # Public route searches still work with expired credentials.
+        else:
+            if account.get("role") == "commuter" and account.get("sub"):
+                background_tasks.add_task(record, account["sub"], "commuter", "search", datetime.now(timezone.utc))
 
     predictor = get_predictor(request)
     try:

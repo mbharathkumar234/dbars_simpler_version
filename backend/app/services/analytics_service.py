@@ -65,7 +65,8 @@ async def get_pilot_metrics(days: int = 30) -> dict[str, Any]:
     async for db in get_db():
         cutoff = datetime.now(timezone.utc) - timedelta(days=days)
 
-        total_events = await db.usage_events.count_documents({"created_at": {"$gte": cutoff}})
+        pilot_filter = {"created_at": {"$gte": cutoff}, "event_type": {"$in": sorted(VALID_EVENT_TYPES)}}
+        total_events = await db.usage_events.count_documents(pilot_filter)
         if total_events == 0:
             return {
                 "status": "no_data",
@@ -85,7 +86,7 @@ async def get_pilot_metrics(days: int = 30) -> dict[str, Any]:
             }
 
         by_type_cursor = db.usage_events.aggregate([
-            {"$match": {"created_at": {"$gte": cutoff}}},
+            {"$match": pilot_filter},
             {"$group": {"_id": "$event_type", "count": {"$sum": 1}}},
         ])
         by_type = {row["_id"]: row["count"] async for row in by_type_cursor}

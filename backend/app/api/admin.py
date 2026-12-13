@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from app.auth.auth import UserRole, get_current_user, require_role
 from app.db.database import get_db
 from app.services import audit_service
+from app.services.commute import IST
 from app.services.analytics_service import get_pilot_metrics
 
 router = APIRouter(prefix="/admin", tags=["admin"])
@@ -43,9 +44,14 @@ async def admin_dashboard(user: dict = Depends(require_role(UserRole.ADMIN))) ->
         total_votes_30d = await db.votes.count_documents({"created_at": {"$gte": thirty_days_ago}})
 
         # Active users today
-        today_start = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
-        active_users_list = await db.votes.distinct("user_id", {"created_at": {"$gte": today_start}})
-        active_today = len(active_users_list)
+        today_start = datetime.now(IST).replace(hour=0, minute=0, second=0, microsecond=0)
+        active_users = await db.usage_events.distinct("user_id", {
+            "event_type": "activity", "role": "commuter", "created_at": {"$gte": today_start},
+        })
+        voters = await db.votes.distinct("user_id", {
+            "accepted": True, "is_flagged": 0, "created_at": {"$gte": today_start},
+        })
+        active_today = len(set(active_users) | set(voters))
 
         # Flagged votes
         flagged = await db.votes.count_documents({"is_flagged": 1})
@@ -209,6 +215,8 @@ async def list_users(
         formatted_rows = []
         for row in rows:
             row["id"] = str(row.pop("_id"))
+            if row.get("last_login"):
+                row["last_login"] = row["last_login"].replace(tzinfo=timezone.utc)
             formatted_rows.append(row)
             
         total = await db.users.count_documents(query)

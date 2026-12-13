@@ -72,6 +72,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .finally(() => setLoading(false));
   }, [token]);
 
+  useEffect(() => {
+    if (!token || !user) return;
+    let last = 0;
+    const visit = () => {
+      if (document.hidden || Date.now() - last < 120000) return;
+      last = Date.now();
+      void apiFetch("/auth/me/activity", {
+        method: "POST", headers: { Authorization: "Bearer " + token },
+      }).catch(() => {});
+    };
+    visit();
+    const timer = window.setInterval(visit, 120000);
+    document.addEventListener("visibilitychange", visit);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", visit);
+    };
+  }, [token, user?.id]);
+
   const acceptSession = (data: Session) => {
     localStorage.setItem("bmtc-token", data.access_token);
     localStorage.setItem("bmtc-refresh", data.refresh_token);

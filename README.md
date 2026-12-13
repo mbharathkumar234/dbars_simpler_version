@@ -19,6 +19,14 @@ Open **Other options** to compare additional buses. **Nearby Metro** loads on ex
 
 Favourite commute starts with two stops and leave and arrival times in IST. Return trips and time ranges are optional. Existing saved intervals are preserved.
 
+## Admin activity
+
+Open Admin → User Activity. Sync Data refreshes the snapshot. Counts use distinct accounts. Daily activity includes visible app sessions, sign-ins, searches and accepted votes in IST. Online estimates activity in the past five minutes. A visible page checks in about every two minutes. Returning commuters are active on multiple days within the period.
+
+Conversion counts each signed-in commuter once if they cast an accepted vote after searching on the same IST day. Destinations need not match. Old accepted votes are included, but historical searches and logins cannot be reconstructed. Compare periods after rollout for pilot reporting.
+
+Activity records use the existing 90-day usage_events expiry and contain no routes, coordinates, IP addresses or passwords. Users shows cumulative sign-ins and latest login since rollout. Session refreshes are excluded.
+
 ## Architecture
 
 ```mermaid

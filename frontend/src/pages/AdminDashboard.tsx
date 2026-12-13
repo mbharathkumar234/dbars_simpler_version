@@ -6,6 +6,7 @@ import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContaine
 import { useAuth } from "../contexts/AuthContext";
 import { useLanguage } from "../contexts/LanguageContext";
 import { SearchInputWithHistory } from "../components/SearchInputWithHistory";
+import UserActivity from "../components/UserActivity";
 import BlockingSummaryCard from "../components/BlockingSummaryCard";
 import toast from "react-hot-toast";
 import { apiFetch } from "../lib/apiClient";
@@ -21,7 +22,7 @@ export default function AdminDashboard() {
   const [users, setUsers] = useState<any>(null);
   const [userSearch, setUserSearch] = useState("");
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<"overview" | "users" | "fraud">("overview");
+  const [activeTab, setActiveTab] = useState<"overview" | "users" | "activity" | "fraud">("overview");
   const [expandedChart, setExpandedChart] = useState<string | null>(null);
 
   const getChartStyle = (id: string) => {
@@ -128,11 +129,15 @@ export default function AdminDashboard() {
           <button className={`tab-btn ${activeTab === "users" ? "active" : ""}`} onClick={() => setActiveTab("users")}>
             <Users size={14} /> {t("admin.users")}
           </button>
+          <button className={`tab-btn ${activeTab === "activity" ? "active" : ""}`} onClick={() => setActiveTab("activity")}>
+            <Clock size={14} /> User Activity
+          </button>
           <button className={`tab-btn ${activeTab === "fraud" ? "active" : ""}`} onClick={() => setActiveTab("fraud")}>
             <Shield size={14} /> {t("admin.fraud")}
           </button>
         </div>
 
+        {activeTab === "activity" && token && <UserActivity token={token} />}
         {activeTab === "overview" && (
           <>
             {/* KPI Cards */}
@@ -259,13 +264,15 @@ export default function AdminDashboard() {
             <div className="admin-table-container">
               <table className="admin-table">
                 <thead>
-                  <tr><th>Name</th><th>Email</th><th>Role</th><th>Language</th><th>Reliability</th><th>Status</th></tr>
+                  <tr><th>Name</th><th>Email</th><th>Sign-ins</th><th>Last login (IST)</th><th>Role</th><th>Language</th><th>Reliability</th><th>Status</th></tr>
                 </thead>
                 <tbody>
                   {(users?.users || []).map((u: any) => (
                     <tr key={u.id}>
                       <td>{u.name}</td>
                       <td>{u.email}</td>
+                      <td>{u.login_count ?? 0}</td>
+                      <td>{u.last_login ? new Date(u.last_login).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }) : "No record"}</td>
                       <td><span className={`role-badge role-${u.role}`}>{u.role}</span></td>
                       <td>{u.preferred_lang?.toUpperCase()}</td>
                       <td><span style={{ color: u.reliability < 0.7 ? "#ef4444" : "#10b981" }}>{(u.reliability * 100).toFixed(0)}%</span></td>

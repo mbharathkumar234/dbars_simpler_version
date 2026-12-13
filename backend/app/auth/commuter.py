@@ -7,7 +7,7 @@ import secrets
 from datetime import datetime, timedelta, timezone
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from google.auth.exceptions import GoogleAuthError
 from google.auth.transport.requests import Request as GoogleRequest
 from google.oauth2.id_token import verify_oauth2_token
@@ -28,7 +28,7 @@ def options():
             "otp": bool(os.getenv("BREVO_API_KEY") and os.getenv("BREVO_SENDER_EMAIL"))}
 
 
-async def sign_in(db, email):
+async def sign_in(db, email, background=None):
     account = await db.users.find_one_and_update(
         {"email": email},
         {"$setOnInsert": {"name": email.split("@")[0], "role": "commuter",
@@ -38,7 +38,7 @@ async def sign_in(db, email):
     )
     if account.get("role") != "commuter" or not account.get("is_active", 1):
         raise HTTPException(403, "This sign-in option is for active commuters only.")
-    return session_for(account)
+    return session_for(account, background, "google")
 
 
 class GoogleLogin(BaseModel):
@@ -46,7 +46,7 @@ class GoogleLogin(BaseModel):
 
 
 @router.post("/commuter/google")
-async def google(payload: GoogleLogin, db=Depends(get_db)):
+async def google(payload: GoogleLogin, db=Depends(get_db), background: BackgroundTasks = None):
     audience = options()["google"]
     if not audience:
         raise HTTPException(503, "Google sign-in is unavailable.")
@@ -59,7 +59,7 @@ async def google(payload: GoogleLogin, db=Depends(get_db)):
         email.endswith("@gmail.com") or claims.get("hd")
     ):
         raise HTTPException(403, "Use a verified Gmail or Google Workspace account.")
-    return await sign_in(db, email)
+    return await sign_in(db, email, background)
 
 
 class Address(BaseModel):
@@ -121,7 +121,7 @@ async def send(payload: Address, request: Request, db=Depends(get_db)):
 
 
 @router.post("/register", status_code=201)
-async def register(payload: RegisterRequest, db=Depends(get_db)):
+async def register(payload: RegisterRequest, db=Depends(get_db), background: BackgroundTasks = None):
     """Consume a registration code once, then create or verify a commuter."""
     if not options()["otp"]:
         raise HTTPException(503, "Email codes are unavailable.")
@@ -163,4 +163,4 @@ async def register(payload: RegisterRequest, db=Depends(get_db)):
             account["_id"] = (await db.users.insert_one(account)).inserted_id
         except DuplicateKeyError:
             raise HTTPException(409, "Account already exists. Please sign in.")
-    return session_for(account)
+    return session_for(account, background, "registration")
