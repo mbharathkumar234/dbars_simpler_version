@@ -1,3 +1,5 @@
+import { BusNumberBadge } from "../components/BusNumberBadge";
+import { Vote as VoteIcon, TrainFront } from "lucide-react";
 import { lazy, Suspense, useRef, FormEvent, useState, useEffect } from "react";
 import { Link, useSearchParams, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
@@ -346,7 +348,7 @@ export default function PredictPage() {
           <div className="predict-inputs">
             <AutocompleteInput label={t("predict.current_stop")} value={currentStop} kind="stop" placeholder="Kempegowda Bus Station" onChange={value => { resetSearch(); setCurrentStop(value); }} />
             <div style={{ display: 'flex', justifyContent: 'center', margin: '0 10px', alignSelf: 'flex-end', marginBottom: '4px' }}>
-              <button type="button" onClick={swap} className="icon-button bento-btn" style={{ padding: '12px', minWidth: 'auto', height: 'auto', borderRadius: '50%', background: 'var(--brand)', color: 'white', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 4px 10px rgba(0, 229, 200, 0.3)' }} title={t("predict.swap")}>
+              <button type="button" onClick={swap} className="icon-button bento-btn" style={{ padding: '12px', minWidth: 'auto', height: 'auto', borderRadius: '50%', background: '#006e68', color: 'white', display: 'flex', alignItems: 'center', justifyContent: 'center' }} aria-label={t("ui.swap")} title={t("ui.swap")}>
                 <ArrowRightLeft size={18} />
               </button>
             </div>
@@ -366,9 +368,12 @@ export default function PredictPage() {
         </form>
 
         {(!user || user.role === "commuter") && (preview.length > 0 || result) && (
-          <Link to="/vote" className="primary-button mb-4" state={{ destination: selectedStop(destination) }}>
-            {t("nav.vote")}
-          </Link>
+          <aside className="demand">
+            <div><strong>{t("ui.need")}</strong><p>{t("ui.reason")}</p></div>
+            <Link to="/vote" className="vote-action" state={{ destination: selectedStop(destination) }}>
+              <VoteIcon size={20} aria-hidden="true" /> {t("nav.vote")}
+            </Link>
+          </aside>
         )}
         {loading && !preview.length && (
           <p role="status">No exact timetable connection found. Checking other stop names and routes…</p>
@@ -378,8 +383,8 @@ export default function PredictPage() {
           <section className="bento-card route-preview" role="status">
             {preview[0].length === 1 ? (
               <>
-                <strong>Direct buses</strong>
-                <p>{preview.map(legs => legs[0].bus).join(" · ")}</p>
+                <strong>{t("ui.directs")}</strong>
+                <div className="journey-buses">{preview.map((legs,i) => <BusNumberBadge key={i} number={legs[0].bus} />)}</div>
               </>
             ) : (
               <>
@@ -388,7 +393,7 @@ export default function PredictPage() {
                   {preview[0].map((leg, index) => (
                     <li key={index}>
                       {leg.walkMetres > 0 && <small>Change stops · about {leg.walkMetres} m apart in a straight line</small>}
-                      <b>{leg.bus}</b> {leg.from} → {leg.to}
+                      <BusNumberBadge number={leg.bus} /> {leg.from} → {leg.to}
                     </li>
                   ))}
                 </ol>
@@ -421,7 +426,7 @@ export default function PredictPage() {
                     }}>
                       <span>{from}</span> <ArrowRightLeft size={12} className="text-muted" /> <span>{to}</span>
                     </button>
-                    <button type="button" onClick={() => removeHistory(item)} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', display: 'flex' }}>
+                    <button type="button" aria-label={t("ui.clear")+" "+item} onClick={() => removeHistory(item)} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', display: 'flex' }}>
                       <X size={12} />
                     </button>
                   </div>
@@ -433,7 +438,7 @@ export default function PredictPage() {
 
         {/* Default Nearest Metro Finder Widget when no search active */}
         {!result && (
-          <Disclosure label="Nearby Metro">
+          <Disclosure label={t("ui.metroNearby")}>
             <NearestMetroPanel
               initialStop={destination || "Marathahalli"}
               title="🚈 Namma Metro Connection Finder"
@@ -477,63 +482,39 @@ export default function PredictPage() {
         {/* Results */}
         <AnimatePresence mode="wait">
           {result && (
-            <motion.div key="results" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="predict-results">
+            <motion.div key="results" initial={false} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="predict-results">
               {/* Best Match */}
               {result.best_match && (
-                <div className="best-bus-card bento-card" style={{ padding: '2rem', position: 'relative', overflow: 'hidden' }}>
-                  <div style={{ position: 'absolute', top: 0, right: 0, width: '200px', height: '200px', background: 'var(--gradient-brand)', opacity: 0.06, borderRadius: '50%', filter: 'blur(40px)', pointerEvents: 'none' }} />
-
-                  <div className="best-bus-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                      <span className="bus-badge" style={{ fontSize: '1.25rem', padding: '0.5rem 1.1rem' }}>
-                        {result.best_match.bus_number}
-                      </span>
-                      <div>
-                        <h2 className="bento-title" style={{ fontSize: '1.3rem', margin: 0 }}>{t("predict.best_bus")}</h2>
-                        <span className="text-muted" style={{ fontSize: '0.88rem' }}>{result.best_match.route_name}</span>
-                      </div>
-                    </div>
-
-                    <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                      <div className="confidence-badge" style={{ background: 'var(--surface-strong)', color: 'var(--text)', border: '1px solid var(--line-strong)', padding: '4px 12px', borderRadius: '20px', fontSize: '0.82rem', fontWeight: 600 }}>
-                        {result.best_match.total_stops} stops
-                      </div>
-                      {result.best_match.distance_km && (
-                        <div className="confidence-badge" style={{ background: 'var(--surface-strong)', color: 'var(--brand-strong)', border: '1px solid var(--line-strong)', padding: '4px 12px', borderRadius: '20px', fontSize: '0.82rem', fontWeight: 600 }}>
-                          {result.best_match.distance_km} km
-                        </div>
-                      )}
-                    </div>
+                <div className="best-bus-card bento-card">
+                  <header className="journey-heading">
+                    <h2>{t("predict.best_bus")}</h2>
+                    <span>{result.best_match.transfers ? t("ui.transfer") + " · " + result.best_match.transfers : t("ui.direct")}</span>
+                  </header>
+                  <div className="journey-buses">
+                    {(result.best_match.legs?.length ? result.best_match.legs.map(leg => leg.bus_number)
+                      : [result.best_match.transfers && result.best_match.bus_chain || result.best_match.bus_number]).map((bus, index) =>
+                      <BusNumberBadge key={index} number={bus} />
+                    )}
                   </div>
-
-                  {/* Bus transfer indicator -- the badge above only shows
-                      the FIRST bus to board (see predictor.py's comment on
-                      why), so a transfer journey needs an equally visible
-                      signal that a second bus is required, not just the
-                      smaller message text further down the page. */}
-                  {(result.best_match.transfers ?? 0) > 0 && (
-                    <div style={{ marginTop: '1rem', display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '6px 14px', borderRadius: '20px', background: 'rgba(245, 158, 11, 0.15)', border: '1px solid #f59e0b', color: '#f59e0b', fontSize: '0.82rem', fontWeight: 700 }}>
-                        🔄 {result.best_match.transfers} Transfer{(result.best_match.transfers ?? 0) > 1 ? "s" : ""} Required — {result.best_match.bus_chain}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Metro interchange badge -- only shown when the route
-                      genuinely passes a known interchange (real backend
-                      signal, see predictor.py's metro_interchange field).
-                      Previously this was rendered unconditionally on every
-                      single result regardless of whether any metro
-                      connection actually existed for that route. */}
+                  <p className="journey-facts">{result.best_match.total_stops} {t("ui.stops")}
+                    {result.best_match.distance_km != null && <> · {result.best_match.distance_km} km</>}
+                  </p>
+                  <ol className="journey">
+                    <li><small>{t("ui.board")}</small>{result.best_match.matched_current_stop || currentStop}</li>
+                    {(result.best_match.transfer_stops ?? result.best_match.legs?.slice(1).map(leg => leg.from_stop))?.map((stop, i) =>
+                      <li key={i}><small>{t("ui.change")} {result.best_match?.legs?.[i+1]?.bus_number}</small>{stop}</li>)}
+                    <li><small>{t("ui.alight")}</small>{result.best_match.matched_destination || destination}</li>
+                  </ol>
+                  <details className="service-detail"><summary>{t("ui.details")}</summary>
+                    <p>{result.best_match.route_name}</p>
+                  </details>
                   {result.best_match.metro_interchange && (
-                    <div style={{ marginTop: '1rem', display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '6px 14px', borderRadius: '20px', background: 'rgba(124, 58, 237, 0.15)', border: '1px solid var(--brand-2)', color: 'var(--brand-2)', fontSize: '0.82rem', fontWeight: 700 }}>
-                        🚇 Connects to Namma Metro at {result.best_match.metro_interchange.station_name}
-                        {result.best_match.metro_interchange.lines?.length ? ` (${result.best_match.metro_interchange.lines.join(", ")})` : ""}
-                      </div>
-                    </div>
+                    <details className="service-detail">
+                      <summary><TrainFront size={17} aria-hidden="true" /> {t("ui.metro")}</summary>
+                      <p>{result.best_match.metro_interchange.station_name} {result.best_match.metro_interchange.lines?.join(" · ")}</p>
+                    </details>
                   )}
-
+                  <details className="service-detail"><summary>{t("ui.crowd")}</summary>
                   {/* Real, commuter-reported crowding (see
                       crowding_service.py) -- distinct from the simulated
                       per-bus occupancy figure in Live Tracking, which is
@@ -571,6 +552,7 @@ export default function PredictPage() {
                     </div>
                   </div>
 
+                  </details>
                   <SafetyPanel
                     currentStop={currentStop}
                     destination={destination}
@@ -579,27 +561,7 @@ export default function PredictPage() {
                     matchedDestination={result.best_match.matched_destination}
                   />
 
-                  {/* Route Stop Timeline — compact summary */}
-                  <div style={{ marginTop: '1.5rem', padding: '1.25rem', background: 'var(--surface-strong)', borderRadius: '14px', border: '1px solid var(--line-strong)' }}>
-                    <div className="route-timeline" style={{ margin: 0 }}>
-                      <div className="timeline-step">
-                        <div className="timeline-node board" />
-                        <div className="timeline-content">
-                          <span className="timeline-stop-name">{result.best_match.matched_current_stop || currentStop}</span>
-                          <span className="timeline-tag" style={{ color: '#10b981', fontWeight: 600 }}>Boarding Stop</span>
-                        </div>
-                      </div>
-                      <div className="timeline-step">
-                        <div className="timeline-node alight" />
-                        <div className="timeline-content">
-                          <span className="timeline-stop-name">{result.best_match.matched_destination || destination}</span>
-                          <span className="timeline-tag" style={{ color: '#ef4444', fontWeight: 600 }}>Alighting Destination</span>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  <Disclosure label="Nearby Metro">
+                  <Disclosure label={t("ui.metroNearby")}>
                   <div style={{ marginTop: '1.25rem' }}>
                     <NearestMetroPanel
                       initialStop={result.best_match.matched_current_stop || currentStop}
@@ -662,9 +624,7 @@ export default function PredictPage() {
                           <span className="step-badge" style={{ background: 'var(--gradient-brand)', color: 'white', width: '28px', height: '28px', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.85rem', fontWeight: 'bold' }}>
                             {stepIndex + 1}
                           </span>
-                          <span className="bus-badge" style={{ fontSize: '1.05rem', padding: '0.35rem 0.85rem' }}>
-                            {leg.bus_number}
-                          </span>
+                          <BusNumberBadge number={leg.bus_number} />
                         </div>
                         <span style={{ fontSize: '0.82rem', color: 'var(--text-3)' }}>{leg.stop_count} stops</span>
                       </div>
@@ -749,17 +709,7 @@ export default function PredictPage() {
                         >
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                              <span
-                                className="bus-badge"
-                                style={{
-                                  fontSize: '0.95rem',
-                                  padding: '0.35rem 0.85rem',
-                                  borderRadius: '8px',
-                                  fontWeight: 700
-                                }}
-                              >
-                                {busNum}
-                              </span>
+                              <BusNumberBadge number={busNum} />
                               <span style={{ fontWeight: 600, fontSize: '0.95rem' }}>
                                 Option {idx + 2}
                               </span>

@@ -1,3 +1,4 @@
+import { PasswordInput } from "../components/PasswordInput";
 import { FormEvent, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { motion } from "framer-motion";
@@ -79,24 +80,24 @@ export default function Register() {
         <form onSubmit={handleSubmit} className="auth-form">
           <fieldset hidden={sent} disabled={loading || sent} className={sent ? "hidden" : "grid gap-3 min-w-0"}>
           <div className="form-group">
-            <label>{t("auth.name")}</label>
-            <input type="text" value={form.name} onChange={(e) => update("name", e.target.value)} required minLength={2} maxLength={100} placeholder="Bharath Kumar" />
+            <label htmlFor="auth-name">{t("auth.name")}</label>
+            <input id="auth-name" type="text" value={form.name} onChange={(e) => update("name", e.target.value)} required minLength={2} maxLength={100} placeholder="Bharath Kumar" />
           </div>
           <div className="form-group">
-            <label>{t("auth.email")}</label>
-            <input type="email" value={form.email} onChange={(e) => update("email", e.target.value)} required placeholder="you@example.com" />
+            <label htmlFor="auth-email">{t("auth.email")}</label>
+            <input id="auth-email" type="email" value={form.email} onChange={(e) => update("email", e.target.value)} required placeholder="you@example.com" />
           </div>
           <div className="form-group">
-            <label>{t("auth.password")}</label>
-            <input type="password" value={form.password} onChange={(e) => update("password", e.target.value)} required minLength={6} maxLength={100} autoComplete="new-password" placeholder="Minimum 6 characters" />
+            <label htmlFor="auth-password">{t("auth.password")}</label>
+            <PasswordInput id="auth-password"  value={form.password} onChange={(e) => update("password", e.target.value)} required minLength={6} maxLength={100} autoComplete="new-password" placeholder="Minimum 6 characters" />
           </div>
           <div className="form-group">
-            <label>{t("auth.phone")}</label>
-            <input type="tel" value={form.phone} onChange={(e) => update("phone", e.target.value)} placeholder="+91 98765 43210" />
+            <label htmlFor="auth-phone">{t("auth.phone")}</label>
+            <input id="auth-phone" type="tel" value={form.phone} onChange={(e) => update("phone", e.target.value)} placeholder="+91 98765 43210" />
           </div>
           <div className="form-group">
-            <label>{t("auth.language")}</label>
-            <select value={form.preferred_lang} onChange={(e) => update("preferred_lang", e.target.value)}>
+            <label htmlFor="auth-language">{t("auth.language")}</label>
+            <select id="auth-language" value={form.preferred_lang} onChange={(e) => update("preferred_lang", e.target.value)}>
               {(Object.keys(LANGUAGE_LABELS) as Language[]).map((l) => (
                 <option key={l} value={l}>{LANGUAGE_LABELS[l]}</option>
               ))}

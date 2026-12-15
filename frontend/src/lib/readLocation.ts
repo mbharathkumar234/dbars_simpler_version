@@ -5,6 +5,7 @@ export async function readLocation() {
   const fix = await new Promise<GeolocationPosition>((resolve, reject) =>
     navigator.geolocation.getCurrentPosition(resolve, error => reject(new LocationError(
       error.code === 1 ? "Location access denied. Allow location for DBARS in your browser’s site settings, then try again."
+        : error.code === 3 ? "Location check timed out. Move into an open area and try again."
         : "Could not get a precise location. Move near the boarding stop and retry."
     )), { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 })
   );

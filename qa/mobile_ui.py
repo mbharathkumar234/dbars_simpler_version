@@ -1,0 +1,321 @@
+from playwright.sync_api import sync_playwright
+from pathlib import Path
+from urllib.parse import urlsplit
+import mimetypes
+
+out = Path("ui-evidence")
+out.mkdir(exist_ok=True)
+base = "https://dbars-bengaluru.onrender.com"
+A = "Kempegowda Bus Station(Majestic/KBS)"
+B = "BTM Layout Water Tank"
+role = "commuter"
+errors = []
+preview_only = False
+service = "25-A"
+
+
+def serve(route):
+    r = route.request
+    u = urlsplit(r.url)
+    if u.hostname == "dbars-bengaluru.onrender.com":
+        f = Path("frontend/dist") / (
+            "index.html" if r.is_navigation_request() else u.path.lstrip("/")
+        )
+        if f.is_file():
+            return route.fulfill(
+                body=f.read_bytes(),
+                content_type=(
+                    "application/javascript"
+                    if f.suffix == ".js"
+                    else mimetypes.guess_type(f)[0] or "application/octet-stream"
+                ),
+            )
+    if u.hostname != "dbars-commuter.onrender.com":
+        return route.abort()
+    p = u.path.split("/dbars-api")[-1]
+    headers = {
+        "access-control-allow-origin": base,
+        "access-control-allow-headers": "authorization,content-type",
+        "access-control-allow-methods": "GET, POST, PUT, DELETE",
+    }
+    if r.method == "OPTIONS":
+        return route.fulfill(status=204, headers=headers)
+    data = {
+        "user": dict(
+            name="Test Commuter", email="test@example.org", role=role, id="test"
+        ),
+        "items": [],
+        "votes": [],
+        "alerts": [],
+        "routes": [],
+        "reports": [],
+        "users": [],
+        "otp": True,
+    }
+    if p == "/predict" and preview_only:
+        return route.abort()
+    if p == "/predict":
+        data = dict(
+            query=dict(current_stop=A, destination=B),
+            best_match=dict(
+                bus_number=service,
+                route_name="Kempegowda Bus Station → Kuvempunagara Bus station (BTM Layout)",
+                matched_current_stop=A,
+                matched_destination=B,
+                total_stops=18,
+                distance_km=14.06,
+                transfers=0,
+                route_path=[],
+                metro_interchange=dict(
+                    station_name="Nadaprabhu Kempegowda Station Majestic",
+                    lines=["Green Line", "Purple Line"],
+                ),
+            ),
+            alternatives=[],
+            recommendations=[],
+            alerts=[],
+        )
+    return route.fulfill(json=data, headers=headers)
+
+
+with sync_playwright() as engine:
+    browser = engine.chromium.launch(channel="msedge")
+    ctx = browser.new_context(
+        viewport=dict(width=390, height=844),
+        service_workers="block",
+        has_touch=True,
+        is_mobile=True,
+    )
+    ctx.route("**/*", serve)
+    ctx.add_init_script("localStorage.setItem('bmtc-token','test')")
+    page = ctx.new_page()
+    page.set_default_timeout(5000)
+    page.on("pageerror", lambda e: errors.append(str(e)[:140]))
+    page.goto(base + "/predict")
+    page.get_by_placeholder("Kempegowda Bus Station").fill(A)
+    page.get_by_placeholder("Marathahalli", exact=True).fill(B)
+    page.get_by_placeholder("Marathahalli", exact=True).press("Tab")
+    page.locator(".predict-form button[type=submit]").click()
+    page.wait_for_timeout(700)
+    print(page.locator("body").inner_text()[:290], errors, flush=True)
+    page.evaluate(
+        "window.scrollTo({top:document.querySelector('form').getBoundingClientRect().top+scrollY-82,behavior:'instant'})"
+    )
+    page.screenshot(path=out / ("after" + ".png"))
+    print(
+        page.locator(".bus-badge").first.evaluate(
+            "e=>[e.offsetWidth,e.offsetHeight,getComputedStyle(e).lineHeight]"
+        )
+        if page.locator(".bus-badge").count()
+        else "no badge"
+    )
+
+    sizes = [
+        (320, 568),
+        (360, 800),
+        (375, 812),
+        (390, 844),
+        (393, 873),
+        (412, 915),
+        (430, 932),
+        (768, 1024),
+        (820, 1180),
+        (1024, 1366),
+        (1280, 720),
+        (1366, 768),
+        (1440, 900),
+        (1920, 1080),
+        (844, 390),
+    ]
+
+    def check(label):
+        delta = page.evaluate("document.documentElement.scrollWidth-innerWidth")
+        if delta > 0:
+            errors.append(
+                [
+                    label,
+                    delta,
+                    page.evaluate(
+                        '[...document.querySelectorAll("body *")].filter(e=>e.getBoundingClientRect().right>innerWidth+1).slice(0,3).map(e=>e.className)'
+                    ),
+                ]
+            )
+
+    def size(w, h):
+        page.set_viewport_size(dict(width=w, height=h))
+        page.wait_for_timeout(85)
+
+    def snap(name):
+        page.screenshot(path=out / (name + ".png"))
+
+    for w, h in sizes:
+        size(w, h)
+        check("search" + str(w))
+        if not page.locator(".bus-badge").first.evaluate(
+            "e=>e.scrollWidth<=e.clientWidth && e.offsetHeight<parseFloat(getComputedStyle(e).lineHeight)*2"
+        ):
+            errors.append("badge " + str(w))
+        if w == 320:
+            snap("compact")
+            for service in [
+                "500-D",
+                "258-VA",
+                "253-B",
+                "410-FA",
+                "KIA-8",
+                "V-500-D",
+                "254-D DSP-KMBRH-KMP",
+                "144 KRMTTMC-KPWD-VNR-VSD-KBS",
+                "25-A",
+            ]:
+                page.locator(".predict-form button[type=submit]").click()
+                badge = page.locator(".journey-buses .bus-badge").first
+                badge.get_by_text(service.split()[0], exact=True).wait_for()
+                assert badge.inner_text().split() == service.split()
+                if not badge.evaluate(
+                    "e=>e.scrollWidth<=e.clientWidth+1 && [...e.children].every(s=>s.getClientRects().length===1)"
+                ):
+                    errors.append(service)
+                check(service)
+                if service.startswith(("254-D", "144 ")):
+                    page.wait_for_timeout(400)
+                    badge.evaluate(
+                        "e=>window.scrollTo({top:scrollY+e.getBoundingClientRect().top-150,behavior:'instant'})"
+                    )
+                    snap("extended" if service.startswith("254-D") else "longest")
+    size(390, 844)
+    page.locator(".mobile-menu-btn").click()
+    snap("menu")
+
+    def measure(q):
+        return page.locator(q).evaluate(
+            "e=>new Promise(resolve=>{const t=performance.now();e.click();requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(performance.now()-t)))})"
+        )
+
+    print(
+        "theme",
+        measure(".preferences .theme-toggle"),
+        page.evaluate("document.documentElement.className"),
+        flush=True,
+    )
+    print("language", measure(".preferences button:first-child"), flush=True)
+    snap("languages")
+    for lang in ["kn", "hi", "te", "en"]:
+        page.locator(".language-panel button[lang=" + lang + "]").click()
+        page.wait_for_timeout(120)
+        assert page.evaluate("document.documentElement.lang") == lang
+        check(lang)
+        if lang == "kn":
+            snap("kannada")
+        if lang != "en":
+            page.locator(".mobile-menu-btn").click()
+            page.locator(".preferences button:first-child").click()
+    snap("dark")
+    size(1280, 720)
+    page.locator(".desktop-nav [aria-haspopup=dialog]").click()
+    assert page.locator(".language-panel button[lang]").count() == 4
+    page.keyboard.press("Escape")
+    size(390, 844)
+    page.reload()
+    assert page.evaluate("document.documentElement.classList.contains('dark')")
+    page.locator(".mobile-menu-btn").click()
+    page.locator(".preferences .theme-toggle").click()
+    page.keyboard.press("Escape")
+    for path in ["dashboard", "vote", "requests"]:
+        size(390, 844)
+        page.goto(base + "/" + path)
+        page.wait_for_timeout(650)
+        print(path, page.locator("body").inner_text()[:88], flush=True)
+        snap(path)
+        if path == "dashboard":
+            for slot in [1, 2]:
+                page.get_by_role("button", name=f"Add commute {slot}").click()
+                assert page.locator("input[type=time]").count() == 1
+                page.get_by_role("button", name="Cancel", exact=True).click()
+        if path == "vote":
+            assert "Location access denied" in page.locator("main").inner_text()
+        for w, h in sizes:
+            size(w, h)
+            check(path + str(w))
+    for role, path in [("admin", "admin"), ("depot_manager", "depot")]:
+        size(360, 800)
+        page.goto(base + "/" + path)
+        page.wait_for_timeout(700)
+        print(path, page.locator("body").inner_text()[:80], flush=True)
+        snap(path)
+        for w, h in sizes:
+            size(w, h)
+            check(path + str(w))
+    ctx = browser.new_context(
+        viewport=dict(width=360, height=800),
+        service_workers="block",
+        is_mobile=True,
+        has_touch=True,
+    )
+    ctx.route("**/*", serve)
+    page = ctx.new_page()
+    page.on("pageerror", lambda e: errors.append(str(e)[:130]))
+    for path in ["vote", "register", "forgot-password"]:
+        size(360, 800)
+        page.goto(base + "/" + path)
+        page.wait_for_timeout(650)
+        snap("guest-" + path)
+        if path in ["vote", "register"]:
+            page.get_by_role("button", name="Show password").click()
+            page.get_by_role("button", name="Hide password").click()
+        if path == "vote":
+            assert page.url.endswith("/login")
+            assert "Find Bus" not in page.locator("body").inner_text()
+            assert page.locator(".entry-tabs a").is_visible()
+        print(path, page.url, flush=True)
+        for w, h in sizes:
+            size(w, h)
+            check(path + str(w))
+    preview_only = True
+    for start, end in [
+        (A, B),
+        ("Chikkabanavara Railway Station", "Manjunathanagara Metro Station"),
+        ("Sapthagiri College", "Brundavana Peenya"),
+        ("Brundavana Peenya", "Sapthagiri College"),
+        (A, "Electronic City"),
+        ("Silk Board", "Marathahalli"),
+    ]:
+        c = browser.new_context(
+            viewport=dict(width=360, height=800),
+            is_mobile=True,
+            has_touch=True,
+            service_workers="block",
+        )
+        c.route("**/*", serve)
+        page = c.new_page()
+        page.goto(base + "/predict")
+        src = page.get_by_placeholder("Kempegowda Bus Station")
+        if start == A:
+            src.fill("Kempegowda")
+            page.locator(".suggestion-item").first.wait_for()
+            src.press("ArrowDown")
+            assert src.get_attribute("aria-activedescendant")
+            src.press("Enter")
+            page.locator(".predict-form button[aria-label^=Clear]").first.click()
+            assert src.input_value() == ""
+        src.fill(start)
+        page.get_by_placeholder("Marathahalli", exact=True).fill(end)
+        page.get_by_placeholder("Marathahalli", exact=True).press("Tab")
+        ms = measure(".predict-form button[type=submit]")
+        preview = page.locator(".route-preview")
+        print(
+            start,
+            end,
+            round(ms),
+            preview.inner_text()[:65] if preview.count() else "no local match",
+            flush=True,
+        )
+        if preview.count() and preview.locator("li").count():
+            preview.scroll_into_view_if_needed()
+            snap("transfer")
+        assert preview.count() and ms < 1000
+        check("preview")
+        c.close()
+    print("errors", str(errors)[:900], flush=True)
+    browser.close()
+    assert not errors, str(errors)[:200]

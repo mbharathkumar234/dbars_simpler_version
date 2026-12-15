@@ -255,7 +255,7 @@ export function RouteMap({
           fontSize: "0.72rem", fontWeight: 600,
         }}>
           {legLines.map((line, index) => (
-            <span key={index} style={{ display: "flex", alignItems: "center", gap: 5 }}>
+            <span key={index} style={{ display: "flex", alignItems: "center", gap: 5, whiteSpace: "nowrap" }}>
               <span style={{ width: 12, height: 3, background: line.colour, borderRadius: 2 }} />
               {line.leg?.bus_number || "Route"}
             </span>
@@ -291,7 +291,7 @@ export function RouteMap({
       <div
         // Clicking the backdrop closes; clicking the map must not.
         onClick={(event) => event.stopPropagation()}
-        style={{ position: "absolute", top: 40, right: 40, bottom: 40, left: 40 }}
+        style={{ position: "absolute", inset: "clamp(8px, 3vw, 40px)" }}
       >
         {mapPanel}
       </div>

@@ -1,3 +1,4 @@
+import { BusNumberBadge } from "../components/BusNumberBadge";
 import { LocationError, readLocation } from "../lib/readLocation";
 import { FormEvent, useEffect, useState } from "react";
 import { motion } from "framer-motion";
@@ -27,7 +28,7 @@ interface BoardingStop {
   current_stop: string;
 }
 
-const locationToast = "vote-location";
+
 const votingRange = "Voting is allowed, within 50 meter radius of bus stop";
 
 export default function VotePage({ historyOnly = false }: { historyOnly?: boolean }) {
@@ -42,10 +43,10 @@ export default function VotePage({ historyOnly = false }: { historyOnly?: boolea
 
   function showLocationError(error: unknown) {
     const detail = error instanceof Error ? error.message : "Please retry location detection.";
-    const message = error instanceof LocationError ? `${detail} ${votingRange}.` : detail;
+
     setBoarding(null);
-    setLocationError(message);
-    toast.error(message, { id: locationToast, duration: 7000 });
+    setLocationError(detail);
+
   }
 
   useEffect(() => {
@@ -70,7 +71,7 @@ export default function VotePage({ historyOnly = false }: { historyOnly?: boolea
       }
     }
     void detect();
-    return () => { active = false; toast.dismiss(locationToast); };
+    return () => { active = false; };
   }, [token, attempt, historyOnly]);
   const { state } = useLocation();
   const [destination, setDestination] = useState<string>(state?.destination ?? "");
@@ -182,7 +183,7 @@ export default function VotePage({ historyOnly = false }: { historyOnly?: boolea
       if (parsedData.is_flagged) {
         toast(t("vote.flagged"), { icon: "⚠️" });
       } else {
-        toast.success(t("vote.success"));
+        toast.success(t("ui.recorded"));
       }
       setDestination("");
       loadData();
@@ -259,7 +260,7 @@ export default function VotePage({ historyOnly = false }: { historyOnly?: boolea
           </button>
           <Vote size={24} className="text-accent" style={{ flexShrink: 0 }} />
           <div style={{ flex: 1 }}>
-            <h1 className="bento-title" style={{ margin: 0 }}>{t("vote.title")}</h1>
+            <h1 className="bento-title" style={{ margin: 0 }}>{t("nav.vote")}</h1>
             <p className="text-accent" style={{ margin: 0, fontSize: '0.9rem' }}>{t("vote.subtitle")}</p>
           </div>
           {/* Fills the stops only -- see handleTranscript for why a vote is
@@ -278,7 +279,7 @@ export default function VotePage({ historyOnly = false }: { historyOnly?: boolea
               <strong>{t("vote.current_stop")}</strong>
               {locationError ? (
                 <div role="alert" style={{ border: "1px solid var(--danger)", borderRadius: 12, padding: "0.85rem" }}>
-                  <strong><AlertTriangle size={16} aria-hidden="true" /> Boarding stop unverified</strong>
+                  <strong><AlertTriangle size={16} aria-hidden="true" /> {t("ui.unverified")}</strong>
                   <p>{locationError}</p>
                 </div>
               ) : (
@@ -287,13 +288,13 @@ export default function VotePage({ historyOnly = false }: { historyOnly?: boolea
                   <p className="text-muted">Vote within 50 metres of your boarding stop. Your GPS accuracy must also fit within this range. We check again when you submit.</p>
                 </>
               )}
-              <button type="button" className="secondary-button" disabled={loading} onClick={() => setAttempt(n => n + 1)}>Refresh location</button>
+              <button type="button" className="secondary-button" disabled={loading} onClick={() => setAttempt(n => n + 1)}>{t("ui.retry")}</button>
             </div>
 
             <div className="form-group">
-              <label>{t("vote.destination")}</label>
+
               <AutocompleteInput
-                label=""
+                label={t("vote.destination")}
                 value={destination}
                 kind="stop"
                 placeholder="e.g. Marathahalli"
@@ -312,8 +313,8 @@ export default function VotePage({ historyOnly = false }: { historyOnly?: boolea
             <div className="form-group" style={{ marginBottom: '2rem' }}>
               <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
                 <span>{t("vote.time_pref")}</span>
-                <span style={{ fontSize: '0.8rem', color: 'var(--brand)', fontWeight: 700, padding: '2px 10px', background: 'rgba(0, 229, 200, 0.15)', borderRadius: '12px', border: '1px solid var(--brand)' }}>
-                  ⏰ Selected: {hour}:{minute} {ampm}
+                <span style={{ fontSize: '0.8rem', color: 'var(--brand-strong)', fontWeight: 700, padding: '2px 10px', background: 'rgba(0, 229, 200, 0.15)', borderRadius: '12px', border: '1px solid var(--brand)' }}>
+                  {t("ui.selected")}: {hour}:{minute} {ampm}
                 </span>
               </label>
 
@@ -489,9 +490,9 @@ export default function VotePage({ historyOnly = false }: { historyOnly?: boolea
 
             {/* Generously Spaced Submit Vote Button */}
             <div style={{ marginTop: '2rem', paddingTop: '0.5rem', display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
-              <button type="submit" className="bento-btn" style={{ width: '100%', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '8px', padding: '0.85rem', fontSize: '1.05rem', background: 'var(--gradient-brand)', color: 'white', border: 'none', borderRadius: '14px', boxShadow: 'var(--shadow-brand)' }} disabled={loading || !boarding}>
+              <button type="submit" className="bento-btn vote-action" disabled={loading || !boarding}>
                 {loading ? <Loader2 className="animate-spin" size={20} /> : <Vote size={20} />}
-                <span>{loading ? t("vote.submitting") : t("vote.submit")}</span>
+                <span>{loading ? t("vote.submitting") : t("nav.vote")}</span>
               </button>
               {/* Available before voting too — knowing a bus already runs the
                   pair is exactly the context that makes a vote meaningful. */}
@@ -654,9 +655,9 @@ function AllocatedBusPanel({
           {bus.legs?.length > 1 && (
             <div style={{ marginBottom: '1rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
               {bus.legs.map((leg: any, index: number) => (
-                <div key={`${leg.bus_number}-${index}`} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '0.6rem 0.85rem', borderRadius: '10px', background: 'var(--surface-strong)', border: '1px solid var(--line-strong)' }}>
+                <div key={`${leg.bus_number}-${index}`} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '10px', padding: '0.6rem 0.85rem', borderRadius: '10px', background: 'var(--surface-strong)', border: '1px solid var(--line-strong)' }}>
                   <span style={{ fontSize: '0.75rem', fontWeight: 800, color: 'var(--text-3)' }}>{index + 1}</span>
-                  <span className="bus-badge" style={{ fontSize: '0.8rem', padding: '0.2rem 0.6rem', minWidth: 'auto' }}>{leg.bus_number}</span>
+                  <BusNumberBadge number={leg.bus_number} />
                   <span style={{ fontSize: '0.82rem' }}>{leg.from_stop} → {leg.to_stop}</span>
                 </div>
               ))}
