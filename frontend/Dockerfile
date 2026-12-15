@@ -16,7 +16,8 @@ COPY --from=search /catalogue/frontend/src/services/ src/services/
 ENV VITE_API_URL=/dbars-api
 RUN npm run bundle
 
-FROM nginx:1.27-alpine
+FROM nginxinc/nginx-unprivileged:stable-alpine
 COPY --from=frontend /build/dist /usr/share/nginx/html
 COPY deployment/nginx.conf /etc/nginx/conf.d/default.conf
-EXPOSE 80
+USER 101
+EXPOSE 8080
