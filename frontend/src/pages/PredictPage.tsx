@@ -1,4 +1,4 @@
-import { useRef, FormEvent, useState, useEffect } from "react";
+import { lazy, Suspense, useRef, FormEvent, useState, useEffect } from "react";
 import { Link, useSearchParams, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { ArrowLeft, ArrowRightLeft, Loader2, Mic, Search, Sparkles, Info, Clock, X, Users } from "lucide-react";
@@ -12,11 +12,13 @@ import { SafetyPanel } from "../components/SafetyPanel";
 import { VoiceButton } from "../components/VoiceButton";
 import { parseRouteQuery } from "../utils/parseRouteQuery";
 import { useSearchHistory } from "../hooks/useSearchHistory";
-import { previewRoutes, selectedStop, type BusLeg } from "../services/stopSearch";
+import { selectedStop } from "../services/stopSearch";
+import { previewRoutes, type BusLeg } from "../services/routePreview";
 import { api } from "../services/api";
 import { apiFetch } from "../lib/apiClient";
-import { RouteMap } from "../components/RouteMap";
 import type { PredictionResponse } from "../types/api";
+
+const RouteMap = lazy(() => import("../components/RouteMap").then(module => ({ default: module.RouteMap })));
 
 function RouteStopsPanel({ routePath, fromStop, toStop, busNumber }: {
   routePath: string[];
@@ -829,13 +831,15 @@ export default function PredictPage() {
                       here it sat inside .bento-card, whose backdrop-filter
                       makes it the containing block for fixed positioning, so
                       "cover the viewport" only ever covered the card. */}
-                  <RouteMap
-                    coordinates={result.best_match.route_coordinates as any}
-                    legs={(result.best_match as any).legs}
-                    routePath={result.best_match.route_path}
-                    expanded={expandedMap}
-                    onToggleExpand={() => setExpandedMap(!expandedMap)}
-                  />
+                  <Suspense fallback={<p role="status">Loading route map…</p>}>
+                    <RouteMap
+                      coordinates={result.best_match.route_coordinates as any}
+                      legs={(result.best_match as any).legs}
+                      routePath={result.best_match.route_path}
+                      expanded={expandedMap}
+                      onToggleExpand={() => setExpandedMap(!expandedMap)}
+                    />
+                  </Suspense>
                 </div>
               )}
             </motion.div>

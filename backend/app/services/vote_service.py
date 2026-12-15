@@ -65,17 +65,18 @@ async def submit_vote(
     ip_address: str | None = None,
 ) -> dict[str, Any]:
     """Handle the entire vote submission process including fraud checks."""
-    is_flagged, flag_reason = await fraud_detector.check(user_id, current_stop, destination, ip_address)
-
-    now = datetime.now(timezone.utc)
-    local_date = now.astimezone(IST).date()
-
     async for db in get_db():
         try:
             account_id = ObjectId(user_id)
         except InvalidId:
             raise HTTPException(401, "Invalid commuter account.")
-        user_obj = await db.users.find_one({"_id": account_id}, {"favorite_commute": 1})
+        # Both reads must finish before the unique-index-protected write.
+        (is_flagged, flag_reason), user_obj = await asyncio.gather(
+            fraud_detector.check(user_id, current_stop, destination, ip_address),
+            db.users.find_one({"_id": account_id}, {"favorite_commute": 1}),
+        )
+        now = datetime.now(timezone.utc)
+        local_date = now.astimezone(IST).date()
         profile_match = commute_match((user_obj or {}).get("favorite_commute"), current_stop, destination, now)
         vote_payload = {
             "user_id": user_id,
@@ -171,55 +172,47 @@ async def get_pair_demand(
     days: int = 30,
     user_id: str | None = None,
 ) -> dict[str, Any]:
-    """Demand for ONE origin-destination pair, as the commuter who voted for it sees it.
-
-    get_vote_aggregation above returns one row per time preference, which is
-    what the depot dashboard wants. A commuter asking "what did my vote do?"
-    wants a single figure for their pair, so this collapses those rows the
-    same way rank_dispatch_recommendations does -- genuine votes are the total
-    minus the ones the fraud detector already flagged, and unique voters is a
-    max rather than a sum because one person voting at two different times is
-    still one voter.
-
-    Stop names are matched exactly, against the raw strings submit_vote stored.
-    That is the honest join: a vote is recorded for the words the commuter
-    typed, so a count for those words is a count of real votes rather than a
-    count assembled by re-resolving them through the fuzzy stop matcher.
-    """
-    rows = await get_vote_aggregation(current_stop, destination, days)
-    total_votes = sum(row["vote_count"] for row in rows)
-    flagged_votes = sum(row.get("flagged_count", 0) for row in rows)
-    unique_voters = max((row.get("unique_voters", 0) for row in rows), default=0)
-    last_votes = [row["last_vote"] for row in rows if row.get("last_vote")]
-
-    your_votes = 0
-    if user_id:
-        start_date = datetime.now(timezone.utc) - timedelta(days=days)
-        async for db in get_db():
-            your_votes = await db.votes.count_documents({
-                "user_id": user_id,
-                "accepted": True,
-                "current_stop": current_stop,
-                "destination": destination,
-                "created_at": {"$gte": start_date},
-            })
-
+    """Compute the route, time-slot and personal totals from one accepted vote set."""
+    match = {
+        "current_stop": current_stop, "destination": destination,
+        "accepted": True, "is_flagged": 0,
+        "created_at": {"$gte": datetime.now(timezone.utc) - timedelta(days=days)},
+    }
+    # Counting distinct people per slot and taking the maximum loses commuters
+    # in other slots. Summing the slots instead counts returning riders twice.
+    pipeline = [
+        {"$match": match},
+        {"$facet": {
+            "totals": [
+                {"$group": {"_id": "$user_id", "votes": {"$sum": 1}, "last": {"$max": "$created_at"}}},
+                {"$group": {
+                    "_id": None, "votes": {"$sum": "$votes"}, "voters": {"$sum": 1},
+                    "last": {"$max": "$last"},
+                    "mine": {"$sum": {"$cond": [{"$eq": ["$_id", user_id]}, "$votes", 0]}} if user_id else {"$sum": 0},
+                }},
+            ],
+            "slots": [
+                {"$group": {"_id": "$time_preference", "votes": {"$sum": 1}}},
+                {"$sort": {"votes": -1, "_id": 1}},
+                {"$project": {"_id": 0, "time_preference": "$_id", "votes": 1}},
+            ],
+        }},
+    ]
+    async for db in get_db():
+        rows = await db.votes.aggregate(pipeline).to_list(1)
+    result = rows[0] if rows else {}
+    totals = next(iter(result.get("totals", [])), {})
+    count = totals.get("votes", 0)
     return {
         "available": True,
         "period_days": days,
-        "total_votes": total_votes,
-        "flagged_votes": flagged_votes,
-        "genuine_votes": max(total_votes - flagged_votes, 0),
-        "unique_voters": unique_voters,
-        "your_votes": your_votes,
-        "last_vote_at": max(last_votes).isoformat() if last_votes else None,
-        "by_time_preference": sorted(
-            (
-                {"time_preference": row["time_preference"], "votes": row["vote_count"]}
-                for row in rows
-            ),
-            key=lambda item: -item["votes"],
-        ),
+        "total_votes": count,
+        "flagged_votes": 0,
+        "genuine_votes": count,
+        "unique_voters": totals.get("voters", 0),
+        "your_votes": totals.get("mine", 0),
+        "last_vote_at": totals["last"].isoformat() if totals.get("last") else None,
+        "by_time_preference": result.get("slots", []),
     }
 
 

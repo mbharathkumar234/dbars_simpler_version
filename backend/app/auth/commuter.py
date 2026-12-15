@@ -140,13 +140,13 @@ async def register(payload: RegisterRequest, db=Depends(get_db), background: Bac
         if existing.get("otp_verified_at"):
             raise HTTPException(409, "Email already verified. Sign in with your password.")
         previous = existing.get("password_hash")
-        if previous and not verify_password(payload.password, previous):
+        if previous and not await asyncio.to_thread(verify_password, payload.password, previous):
             raise HTTPException(409, "Use your existing password and request a fresh code.")
         # Preserve legacy account IDs, saved commutes and passwords. Accounts
         # created without a password can set their first one after verification.
         changes = {"otp_verified_at": now}
         if not previous:
-            changes["password_hash"] = hash_password(payload.password)
+            changes["password_hash"] = await asyncio.to_thread(hash_password, payload.password)
         account = await db.users.find_one_and_update(
             {"_id": existing["_id"], "email": email, "role": "commuter",
              "is_active": {"$ne": 0}, "password_hash": previous, "otp_verified_at": None},
@@ -156,7 +156,7 @@ async def register(payload: RegisterRequest, db=Depends(get_db), background: Bac
             raise HTTPException(409, "Account changed. Try signing in again.")
     else:
         account = {"email": email, "name": payload.name.strip(), "role": "commuter",
-                   "password_hash": hash_password(payload.password), "otp_verified_at": now,
+                   "password_hash": await asyncio.to_thread(hash_password, payload.password), "otp_verified_at": now,
                    "created_at": now, "preferred_lang": payload.preferred_lang,
                    "is_active": 1, "reliability": 1.0}
         try:

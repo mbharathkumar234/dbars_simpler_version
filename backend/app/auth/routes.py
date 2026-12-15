@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 from datetime import datetime, timezone
 from app.api.activity import record
 from typing import Any
 
 from bson import ObjectId
+from pymongo import ReturnDocument
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
 from pydantic import BaseModel, EmailStr
 
@@ -50,6 +52,18 @@ async def get_commute(user: dict = Depends(get_current_user), db=Depends(get_db)
 
 
 async def update_route(db, user, slot, route=None):
+    # Edit only the requested slot, so concurrent changes to the other survive.
+    # Null and legacy profiles need conversion before dot notation is safe.
+    field = f"favorite_commute.{slot}"
+    updated = await db.users.find_one_and_update(
+        {"_id": ObjectId(user["sub"]), "favorite_commute.outbound": {"$exists": False},
+         "$or": [{"favorite_commute": {"$exists": False}}, {"favorite_commute": {"$type": "object"}}]},
+        {"$set": {field: route}} if route else {"$unset": {field: ""}},
+        projection={"favorite_commute": 1}, return_document=ReturnDocument.AFTER,
+    )
+    if updated is not None:
+        return {"routes": routes_for(updated.get("favorite_commute"))}
+
     previous = await read_profile(db, user)
     routes = routes_for(previous["favorite_commute"]).copy()
     if route:
@@ -127,7 +141,7 @@ async def login(payload: LoginRequest, background: BackgroundTasks = None) -> di
     """Authenticate user with email and password."""
     async for db in get_db():
         user = await db.users.find_one({"email": payload.email.lower().strip()})
-        if not user or not verify_password(payload.password, user.get("password_hash", "")):
+        if not user or not await asyncio.to_thread(verify_password, payload.password, user.get("password_hash", "")):
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Invalid email or password.",

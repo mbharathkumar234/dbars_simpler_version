@@ -97,42 +97,33 @@ async def test_flagged_vote_returns_flag_reason() -> None:
     assert res["vote_id"] == "507f1f77bcf86cd799439011"
 
 
-# ── GET /votes/allocation: the bus shown back to the commuter who voted ──
+# â”€â”€ GET /votes/allocation: the bus shown back to the commuter who voted â”€â”€
 
 
 @pytest.mark.asyncio
 async def test_pair_demand_collapses_time_preference_rows() -> None:
-    """One figure per stop pair, built from the per-time-preference rows.
-
-    Genuine votes must exclude the ones the fraud detector already flagged,
-    and unique voters must NOT be summed across rows -- one person voting for
-    the morning and the evening is still one voter, and adding them would
-    inflate the demand the commuter is shown.
-    """
-    rows = [
-        {"current_stop": "Silk Board", "destination": "Marathahalli",
-         "time_preference": "morning_peak", "vote_count": 10, "unique_voters": 4,
-         "flagged_count": 2, "last_vote": None},
-        {"current_stop": "Silk Board", "destination": "Marathahalli",
-         "time_preference": "evening_peak", "vote_count": 6, "unique_voters": 3,
-         "flagged_count": 0, "last_vote": None},
-    ]
-
-    mock_db = AsyncMock()
-    mock_db.votes.count_documents.return_value = 3
+    db = MagicMock()
+    db.votes.aggregate.return_value.to_list = AsyncMock(return_value=[{
+        "totals": [{"votes": 14, "voters": 6, "mine": 3, "last": None}],
+        "slots": [{"time_preference": "morning_peak", "votes": 8},
+                  {"time_preference": "evening_peak", "votes": 6}],
+    }])
 
     async def mock_get_db():
-        yield mock_db
+        yield db
 
-    with patch("app.services.vote_service.get_vote_aggregation", AsyncMock(return_value=rows)), \
-         patch("app.services.vote_service.get_db", mock_get_db):
+    with patch("app.services.vote_service.get_db", mock_get_db):
         demand = await get_pair_demand("Silk Board", "Marathahalli", days=30, user_id="u1")
 
+    pipeline, = db.votes.aggregate.call_args.args
+    assert pipeline[0]["$match"]["accepted"] is True
+    assert pipeline[0]["$match"]["is_flagged"] == 0
+    assert pipeline[1]["$facet"]["totals"][0]["$group"]["_id"] == "$user_id"
     assert demand["available"] is True
-    assert demand["total_votes"] == 16
-    assert demand["flagged_votes"] == 2
+    assert demand["total_votes"] == 14
+    assert demand["flagged_votes"] == 0
     assert demand["genuine_votes"] == 14
-    assert demand["unique_voters"] == 4
+    assert demand["unique_voters"] == 6
     assert demand["your_votes"] == 3
     assert [row["time_preference"] for row in demand["by_time_preference"]] == [
         "morning_peak", "evening_peak"
