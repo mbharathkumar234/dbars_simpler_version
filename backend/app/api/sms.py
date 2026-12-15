@@ -8,6 +8,7 @@ import logging
 
 from fastapi import APIRouter, Form, HTTPException, Request, status
 from fastapi.responses import Response
+from pydantic import BaseModel, Field
 
 from app.core.config import settings
 from app.services.sms_service import (
@@ -62,7 +63,12 @@ async def _require_valid_twilio_signature(request: Request) -> None:
 
     form = await request.form()
     params = {key: str(value) for key, value in form.items()}
-    expected = _expected_twilio_signature(str(request.url), params, auth_token)
+    request_url = str(request.url)
+    if settings.trust_proxy_headers:
+        proto = request.headers.get("x-forwarded-proto", "").split(",")[0].strip().lower()
+        if proto in {"http", "https"} and request_url.startswith(("http://", "https://")):
+            request_url = proto + request_url[request_url.index("://"):]
+    expected = _expected_twilio_signature(request_url, params, auth_token)
     if not hmac.compare_digest(signature, expected):
         logger.warning("Rejected an /sms/webhook call with an invalid X-Twilio-Signature.")
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid X-Twilio-Signature.")
@@ -148,16 +154,20 @@ async def sms_webhook(request: Request, Body: str = Form(...), From: str = Form(
     anyone who simply knows the URL.
     """
     await _require_valid_twilio_signature(request)
-    logger.info("SMS query from %s: %r", From, Body)
+    masked_from = f"***{From[-4:]}" if len(From) >= 4 else "unknown"
+    logger.info("SMS query received from %s", masked_from)
     reply = await _answer_query(request.app.state.predictor, Body)
     return _twiml(reply)
 
 
+class SmsQueryRequest(BaseModel):
+    text: str = Field(..., min_length=1, max_length=320)
+
+
 @router.post("/query")
-async def sms_query_test(request: Request, payload: dict) -> dict:
+async def sms_query_test(request: Request, payload: SmsQueryRequest) -> dict:
     """JSON equivalent of the webhook above, for testing/demoing the SMS
     experience without a real SMS gateway -- exercises the exact same
     parse -> predict -> format pipeline the real webhook uses."""
-    text = str(payload.get("text", ""))
-    reply = await _answer_query(request.app.state.predictor, text)
+    reply = await _answer_query(request.app.state.predictor, payload.text)
     return {"reply": reply}

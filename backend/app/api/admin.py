@@ -178,6 +178,12 @@ async def create_user_by_admin(
             "created_at": datetime.now(timezone.utc),
         }
         res = await db.users.insert_one(user_doc)
+        await audit_service.record(
+            "admin.create_user",
+            actor_id=admin.get("sub"),
+            target_id=str(res.inserted_id),
+            detail={"role": payload.role},
+        )
         return {
             "id": str(res.inserted_id),
             "email": user_doc["email"],
@@ -193,8 +199,8 @@ async def list_users(
     user: dict = Depends(require_role(UserRole.ADMIN)),
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
-    role: str | None = Query(None),
-    search: str | None = Query(None),
+    role: str | None = Query(None, pattern="^(commuter|admin|depot_manager|conductor|driver)$"),
+    search: str | None = Query(None, max_length=100),
 ) -> dict:
     """List all users with filtering (without password_hash or trusted_contacts)."""
     query: dict[str, Any] = {}
@@ -231,14 +237,25 @@ async def toggle_user_active(
 ) -> dict:
     """Activate or deactivate a user account."""
     oid = _object_id(user_id)
+    if admin.get("sub") == str(oid):
+        raise HTTPException(status_code=400, detail="Cannot change your own active status.")
     async for db in get_db():
         row = await db.users.find_one({"_id": oid})
         if not row:
             raise HTTPException(status_code=404, detail="User not found")
-            
+
         new_status = 0 if row.get("is_active", 1) else 1
-        await db.users.update_one({"_id": oid}, {"$set": {"is_active": new_status}})
-        
+        update_doc: dict[str, Any] = {"$set": {"is_active": new_status}}
+        if new_status == 0:
+            update_doc["$inc"] = {"token_version": 1}
+        await db.users.update_one({"_id": oid}, update_doc)
+        await audit_service.record(
+            "admin.toggle_user_active",
+            actor_id=admin.get("sub"),
+            target_id=user_id,
+            detail={"is_active": bool(new_status)},
+        )
+
     return {"user_id": user_id, "is_active": bool(new_status)}
 
 

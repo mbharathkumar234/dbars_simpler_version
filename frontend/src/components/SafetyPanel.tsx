@@ -171,8 +171,8 @@ export function SafetyPanel({ currentStop, destination, busNumber, matchedCurren
                         {contacts.map((c, i) => (
                             <div key={i} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginTop: '0.4rem' }}>
                                 <span style={{ fontSize: '0.82rem', flex: 1 }}>{c.name}</span>
-                                <a href={`tel:${c.phone}`} className="bento-btn secondary" style={{ padding: '4px 8px', fontSize: '0.75rem' }}>Call</a>
-                                <a href={`sms:${c.phone}`} className="bento-btn secondary" style={{ padding: '4px 8px', fontSize: '0.75rem' }}>Text</a>
+                                <a href={`tel:${c.phone.replace(/[^\d+\-\s()]/g, "")}`} className="bento-btn secondary" style={{ padding: '4px 8px', fontSize: '0.75rem' }}>Call</a>
+                                <a href={`sms:${c.phone.replace(/[^\d+\-\s()]/g, "")}`} className="bento-btn secondary" style={{ padding: '4px 8px', fontSize: '0.75rem' }}>Text</a>
                                 <button type="button" onClick={() => removeContact(i)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-3)' }}>
                                     <X size={14} />
                                 </button>

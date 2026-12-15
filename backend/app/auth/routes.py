@@ -8,8 +8,9 @@ from typing import Any
 
 from bson import ObjectId
 from pymongo import ReturnDocument
+from bson.errors import InvalidId
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, EmailStr, Field
 
 from app.auth.auth import (
     create_access_token,
@@ -17,9 +18,12 @@ from app.auth.auth import (
     create_refresh_token,
     decode_token,
     get_current_user,
+    hash_password,
+    needs_rehash,
     verify_password,
 )
 from app.db.database import get_db
+from app.services import audit_service
 from typing import Literal
 from app.api.votes import LocationFix, boarding_stop
 from app.services.commute import ClockTime, StopName, routes_for
@@ -27,6 +31,13 @@ from app.services.commute import ClockTime, StopName, routes_for
 logger = logging.getLogger("bmtc.auth.routes")
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+
+
+def _parse_oid(value: str) -> ObjectId:
+    try:
+        return ObjectId(value)
+    except InvalidId as exc:
+        raise HTTPException(status_code=401, detail="Invalid user id in token.") from exc
 
 
 class DailyRoute(BaseModel):
@@ -38,7 +49,7 @@ class DailyRoute(BaseModel):
 
 
 async def read_profile(db, user):
-    uid = ObjectId(user["sub"])
+    uid = _parse_oid(user["sub"])
     account = await db.users.find_one({"_id": uid}, {"favorite_commute": 1})
     if account is None:
         raise HTTPException(404, "Account not found.")
@@ -56,7 +67,7 @@ async def update_route(db, user, slot, route=None):
     # Null and legacy profiles need conversion before dot notation is safe.
     field = f"favorite_commute.{slot}"
     updated = await db.users.find_one_and_update(
-        {"_id": ObjectId(user["sub"]), "favorite_commute.outbound": {"$exists": False},
+        {"_id": _parse_oid(user["sub"]), "favorite_commute.outbound": {"$exists": False},
          "$or": [{"favorite_commute": {"$exists": False}}, {"favorite_commute": {"$type": "object"}}]},
         {"$set": {field: route}} if route else {"$unset": {field: ""}},
         projection={"favorite_commute": 1}, return_document=ReturnDocument.AFTER,
@@ -98,11 +109,11 @@ async def forget_commute(slot: Literal["1", "2"], user: dict = Depends(get_curre
 
 class LoginRequest(BaseModel):
     email: EmailStr
-    password: str
+    password: str = Field(..., min_length=1, max_length=128)
 
 
 class RefreshTokenRequest(BaseModel):
-    refresh_token: str
+    refresh_token: str = Field(..., min_length=10, max_length=4096)
 
 
 def _format_user(user_doc: dict[str, Any]) -> dict[str, Any]:
@@ -141,9 +152,11 @@ def session_for(user: dict, background: BackgroundTasks | None, method: str) -> 
 @router.post("/login")
 async def login(payload: LoginRequest, background: BackgroundTasks = None) -> dict[str, Any]:
     """Authenticate user with email and password."""
+    email = payload.email.lower().strip()
     async for db in get_db():
-        user = await db.users.find_one({"email": payload.email.lower().strip()})
+        user = await db.users.find_one({"email": email})
         if not user or not await asyncio.to_thread(verify_password, payload.password, user.get("password_hash", "")):
+            await audit_service.record("auth.login_failed", target_id=str(user["_id"]) if user else None)
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Invalid email or password.",
@@ -157,6 +170,13 @@ async def login(payload: LoginRequest, background: BackgroundTasks = None) -> di
 
         if user.get("role", "commuter") == "commuter" and not user.get("otp_verified_at"):
             raise HTTPException(403, "Verify your email on Register using your existing password first.")
+
+        if needs_rehash(user.get("password_hash", "")):
+            await db.users.update_one(
+                {"_id": user["_id"], "password_hash": user["password_hash"]},
+                {"$set": {"password_hash": await asyncio.to_thread(hash_password, payload.password)}},
+            )
+
         return session_for(user, background, "password")
 
     raise HTTPException(
@@ -181,6 +201,8 @@ async def get_me(current_user: dict[str, Any] = Depends(get_current_user)) -> di
         user = await db.users.find_one({"_id": oid})
         if not user:
             raise HTTPException(status_code=404, detail="User not found.")
+        if not user.get("is_active", 1):
+            raise HTTPException(status_code=403, detail="User account is inactive.")
         return {"user": _format_user(user)}
 
     return {

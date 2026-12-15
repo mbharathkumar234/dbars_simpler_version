@@ -9,7 +9,7 @@ COPY backend/requirements.txt ./requirements.txt
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY backend/app ./app
-COPY backend/train.py ./train.py
+RUN useradd --create-home dbars && mkdir -p /app/artifacts && chown dbars:dbars /app/artifacts
 COPY dataset ./dataset
 
 ENV DATASET_PATH=/app/dataset/routes_cleaned.csv \
@@ -19,6 +19,7 @@ ENV DATASET_PATH=/app/dataset/routes_cleaned.csv \
     METRO_PDF_PATH=/app/dataset/Metro_Map_2025_-_Bengaluru_City.pdf \
     ARTIFACT_DIR=/app/artifacts
 
+USER dbars
 EXPOSE 8000
 
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["uvicorn", "app.main:app", "--no-access-log", "--host", "0.0.0.0", "--port", "8000"]

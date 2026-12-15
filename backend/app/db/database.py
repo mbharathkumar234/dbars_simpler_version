@@ -102,6 +102,7 @@ async def init_db() -> None:
                     IndexModel([("created_at", -1)]),
                     IndexModel([("action", 1), ("created_at", -1)]),
                 ]),
+                db.commuter_codes.create_index("expires", expireAfterSeconds=0),
             )
         except PyMongoError as exc:
             _unavailable = True

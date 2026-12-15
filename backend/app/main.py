@@ -3,8 +3,9 @@ from __future__ import annotations
 import asyncio
 import logging
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app.api.routes import router as predict_router
 from app.api.votes import router as votes_router
@@ -26,6 +27,8 @@ from app.ml.predictor import BMTCBusPredictor
 
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+# HTTPX logs complete request URLs, including third-party query credentials.
+logging.getLogger("httpx").setLevel(logging.WARNING)
 logger = logging.getLogger("bmtc-predictor")
 
 
@@ -123,26 +126,92 @@ async def lifespan(app: FastAPI):
         await close_db()
 
 
+class SecurityHeadersMiddleware:
+    """Attach baseline OWASP security headers to every HTTP response."""
+
+    def __init__(self, app, *, is_production: bool = False) -> None:
+        self.app = app
+        self.is_production = is_production
+
+    async def __call__(self, scope, receive, send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        path = scope.get("path", "").removeprefix(scope.get("root_path", ""))
+
+        async def send_with_headers(message) -> None:
+            if message["type"] == "http.response.start":
+                headers = dict(message.get("headers", []))
+                extra: list[tuple[bytes, bytes]] = []
+                defaults = [
+                    (b"x-content-type-options", b"nosniff"),
+                    (b"x-frame-options", b"DENY"),
+                    (b"content-security-policy", b"base-uri 'self'; object-src 'none'; frame-ancestors 'none'"),
+                    (b"referrer-policy", b"strict-origin-when-cross-origin"),
+                    (b"permissions-policy", b"geolocation=(self), microphone=(self), camera=()"),
+                    (b"cross-origin-opener-policy", b"same-origin-allow-popups"),
+                ]
+                if self.is_production:
+                    defaults.append((b"strict-transport-security", b"max-age=31536000; includeSubDomains"))
+                if (path.startswith(("/auth/", "/admin/", "/votes", "/safety/")) or b"authorization" in dict(scope["headers"])) and b"cache-control" not in headers:
+                    defaults.append((b"cache-control", b"no-store"))
+                for name, value in defaults:
+                    if name not in headers:
+                        extra.append((name, value))
+                if extra:
+                    message["headers"] = list(message.get("headers", [])) + extra
+            await send(message)
+
+        await self.app(scope, receive, send_with_headers)
+
+
 def create_app() -> FastAPI:
+    if settings.is_production:
+        if len(settings.jwt_secret_key.strip()) < 32:
+            raise RuntimeError("Production requires a strong JWT_SECRET_KEY of at least 32 characters.")
+        if not settings.cors_origins or any(not origin.startswith("https://") or "*" in origin for origin in settings.cors_origins):
+            raise RuntimeError("Set CORS_ORIGINS to explicit production HTTPS origins.")
     app = FastAPI(
         title=settings.app_name,
         version=settings.app_version,
         description="DBARS API — Demand Based Bus Allocation & Routing System. Powering bus route predictions, commuter voting, demand-driven bus allocation, and live tracking.",
         lifespan=lifespan,
+        docs_url=None if settings.is_production else "/docs",
+        redoc_url=None if settings.is_production else "/redoc",
+        openapi_url=None if settings.is_production else "/openapi.json",
     )
-    # Register RateLimitMiddleware first so CORSMiddleware registered second is outermost
+
+    from fastapi.exceptions import RequestValidationError
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid_input(request: Request, exc: RequestValidationError):
+        errors = [{"loc": e["loc"], "type": e["type"], "msg": e["msg"]} for e in exc.errors()]
+        return JSONResponse(status_code=422, content={"detail": errors})
+
+    @app.exception_handler(Exception)
+    async def _unhandled_exception_handler(request: Request, exc: Exception):
+        logger.error("Unhandled %s on %s", type(exc).__name__, request.method)
+        return JSONResponse(status_code=500, content={"detail": "Internal server error."})
+
+    # Register RateLimitMiddleware before CORSMiddleware so rate-limit responses have CORS headers
     app.add_middleware(
         RateLimitMiddleware,
         max_requests_per_minute=settings.rate_limit_per_minute,
         trust_proxy_headers=settings.trust_proxy_headers,
+        auth_max_requests_per_minute=settings.auth_rate_limit_per_minute,
+        max_body_bytes=settings.max_request_body_bytes,
     )
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=[*settings.cors_origins, "https://dbars-bengaluru.onrender.com"],
-        allow_credentials="*" not in settings.cors_origins,
-        allow_methods=["*"],
-        allow_headers=["*"],
+        allow_origins=list(settings.cors_origins) if settings.is_production else [
+            *settings.cors_origins, "https://dbars-bengaluru.onrender.com"
+        ],
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type", "X-AVL-Key", "X-Twilio-Signature"],
     )
+    app.add_middleware(SecurityHeadersMiddleware, is_production=settings.is_production)
     app.state.predictor = BMTCBusPredictor(settings.dataset_path, settings.artifact_dir)
 
     # Register all routers
@@ -174,8 +243,8 @@ async def _seed_default_admin() -> None:
     admin_password = os.getenv("DEFAULT_ADMIN_PASSWORD", "admin123")
     depot_password = os.getenv("DEFAULT_DEPOT_PASSWORD", "depot123")
     env_name = os.getenv("ENV", os.getenv("APP_ENV", "development")).lower()
-    if env_name == "production" and admin_password == "admin123":
-        raise ValueError("Cannot seed default admin with default password 'admin123' in production!")
+    if env_name == "production" and (admin_password == "admin123" or depot_password == "depot123"):
+        raise ValueError("Cannot seed default admin or depot account with default passwords in production!")
 
     from app.auth.auth import hash_password
     from app.db.database import get_db

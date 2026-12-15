@@ -18,13 +18,15 @@ from app.main import create_app
 
 
 @pytest.fixture(scope="module")
-def client():
+def client(staff_directory):
+    global _ids
+    _ids = staff_directory
     with TestClient(create_app()) as test_client:
         yield test_client
 
 
 def _auth(role: str) -> dict:
-    token = create_access_token(f"uid-{role}", f"{role}@example.com", role, role.title())
+    token = create_access_token(str(_ids[role]), f"{role}@example.com", role, role.title())
     return {"Authorization": f"Bearer {token}"}
 
 
@@ -113,7 +115,7 @@ def test_blocking_decision_is_recorded_against_the_real_user(client):
     assert response.status_code == 200
     decision = response.json()["decision"]
     assert decision["decision"] == "approve"
-    assert decision["reviewed_by"] == "uid-depot_manager"
+    assert decision["reviewed_by"] == str(_ids["depot_manager"])
     assert len(routes_api.BLOCKING_DECISIONS) == 1
 
 

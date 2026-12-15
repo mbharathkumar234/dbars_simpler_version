@@ -7,7 +7,8 @@ from starlette.exceptions import HTTPException
 from starlette.middleware.gzip import GZipMiddleware
 from starlette.staticfiles import StaticFiles
 
-from app.main import app as api
+from app.core.config import settings
+from app.main import SecurityHeadersMiddleware, app as api
 from app.db.database import get_db
 
 
@@ -26,6 +27,7 @@ app = FastAPI(lifespan=lambda _: api.router.lifespan_context(api), docs_url=None
               redoc_url=None, openapi_url=None)
 
 
+app.add_middleware(SecurityHeadersMiddleware, is_production=settings.is_production)
 app.add_middleware(GZipMiddleware, minimum_size=1500, compresslevel=3)
 
 

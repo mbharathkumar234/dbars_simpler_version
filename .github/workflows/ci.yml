@@ -4,27 +4,32 @@ on:
   push:
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   backend:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - run: pip install -r backend/requirements.txt
-      - run: cd backend && pytest tests
-      # Phase 5 gate: re-derives the accuracy numbers live on a fixed
-      # seed and fails the build if any acceptance criterion regresses.
-      - run: cd backend && python scripts/verify_accuracy_plan.py
+      - run: cd backend && python -m pytest tests
+      # tests/test_accuracy_metrics.py runs in the suite above.
       - run: cd backend && python -m compileall app
 
   frontend:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - run: cd frontend && npm install
+      - run: cd frontend && npm ci --no-audit --no-fund
       - run: cd frontend && npm run build

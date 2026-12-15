@@ -26,8 +26,8 @@ class GtfsRealtimeFeed:
     is_live = True
 
     def __init__(self, url: str, *, headers: dict[str, str] | None = None, timeout: float = 8.0) -> None:
-        if not url:
-            raise ValueError("GtfsRealtimeFeed needs TRACKING_FEED_URL to be set.")
+        if not url or not url.startswith(("http://", "https://")):
+            raise ValueError("GtfsRealtimeFeed needs TRACKING_FEED_URL to be an http(s) URL.")
         self.url = url
         self.headers = headers or {}
         self.timeout = timeout
@@ -124,8 +124,8 @@ class HttpJsonFeed:
         headers: dict[str, str] | None = None,
         timeout: float = 8.0,
     ) -> None:
-        if not url:
-            raise ValueError("HttpJsonFeed needs TRACKING_FEED_URL to be set.")
+        if not url or not url.startswith(("http://", "https://")):
+            raise ValueError("HttpJsonFeed needs TRACKING_FEED_URL to be an http(s) URL.")
         self.url = url
         self.field_map = {**DEFAULT_JSON_FIELD_MAP, **(field_map or {})}
         self.headers = headers or {}

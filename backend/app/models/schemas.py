@@ -123,7 +123,7 @@ class ServiceAlertRequest(BaseModel):
 
 class TrustedContact(BaseModel):
     name: str = Field(..., min_length=1, max_length=100)
-    phone: str = Field(..., min_length=3, max_length=20)
+    phone: str = Field(..., min_length=3, max_length=20, pattern=r"^\+?[0-9][0-9\s\-()]{2,19}$")
 
 
 class SaveTrustedContactsRequest(BaseModel):

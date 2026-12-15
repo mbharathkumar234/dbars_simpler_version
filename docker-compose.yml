@@ -10,7 +10,7 @@ services:
       FARES_DATASET_PATH: /app/dataset/fares.json
       METRO_PDF_PATH: /app/dataset/Metro_Map_2025_-_Bengaluru_City.pdf
       ARTIFACT_DIR: /app/artifacts
-      CORS_ORIGINS: http://localhost:5173,http://127.0.0.1:5173,https://localhost
+      CORS_ORIGINS: http://localhost:8080,http://127.0.0.1:8080,http://localhost:5173,http://127.0.0.1:5173,https://localhost
       RATE_LIMIT_PER_MINUTE: 120
       # "mongo" resolves via Docker Compose's built-in service-name DNS --
       # this is the actual database the code connects to (see
@@ -21,7 +21,7 @@ services:
       # (or wasn't) running on the host.
       MONGO_URI: mongodb://mongo:27017
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     depends_on:
       - mongo
     healthcheck:
@@ -34,10 +34,8 @@ services:
     build:
       context: .
       dockerfile: frontend/Dockerfile
-    environment:
-      VITE_API_URL: http://localhost:8000
     ports:
-      - "8080:80"
+      - "127.0.0.1:8080:80"
     depends_on:
       - backend
  
@@ -51,7 +49,7 @@ services:
     volumes:
       - mongo-data:/data/db
     ports:
-      - "27017:27017"
+      - "127.0.0.1:27017:27017"
  
 volumes:
   mongo-data:

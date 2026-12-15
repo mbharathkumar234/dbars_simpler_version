@@ -7,6 +7,10 @@ services:
     dockerContext: .
     healthCheckPath: /ready
     envVars:
+      - key: ENV
+        value: production
+      - key: CORS_ORIGINS
+        value: https://dbars-bengaluru.onrender.com
       - key: MONGO_URI
         sync: false
       - key: MONGO_DB_NAME

@@ -1,8 +1,12 @@
 from __future__ import annotations
 
 import asyncio
+import logging
+from collections import deque
 from dataclasses import replace
 from urllib.parse import urlencode
+
+logger = logging.getLogger("bmtc.api.routes")
 
 import httpx
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
@@ -26,8 +30,8 @@ import time
 
 router = APIRouter()
 
-DEPLOYED_BUSES: list[dict] = []
-BLOCKING_DECISIONS: list[dict] = []
+DEPLOYED_BUSES: deque[dict] = deque(maxlen=500)
+BLOCKING_DECISIONS: deque[dict] = deque(maxlen=500)
 
 
 def rank_dispatch_recommendations(
@@ -137,7 +141,7 @@ async def depot_dispatch_recommendations(
             "period_days": days,
             "note": "Vote data requires a database connection, which is currently unavailable.",
             "total_recommendations": 0,
-            "deployed_buses": DEPLOYED_BUSES,
+            "deployed_buses": list(DEPLOYED_BUSES),
             "recommendations": [],
         }
 
@@ -149,7 +153,7 @@ async def depot_dispatch_recommendations(
         "generated_at": time.strftime("%Y-%m-%d %H:%M:%S"),
         "period_days": days,
         "total_recommendations": len(recommendations),
-        "deployed_buses": DEPLOYED_BUSES,
+        "deployed_buses": list(DEPLOYED_BUSES),
         "recommendations": recommendations,
         "note": None if recommendations else f"No commuter votes recorded in the last {days} days yet.",
     }
@@ -222,7 +226,7 @@ async def depot_blocking_plan(
             {key: entry[key] for key in ("key", "label", "zone", "routes", "buses_released")}
             for entry in plan["depots"]
         ],
-        "decisions": BLOCKING_DECISIONS,
+        "decisions": list(BLOCKING_DECISIONS),
     }
 
 
@@ -586,11 +590,11 @@ async def autocomplete(
 @router.post("/directions")
 async def directions(payload: PredictRequest) -> dict:
     if not settings.google_maps_api_key or settings.google_maps_api_key == "your-google-maps-api-key":
-        raise HTTPException(status_code=500, detail="Google Maps API Key not configured in backend .env")
-    
+        raise HTTPException(status_code=503, detail="Directions service is not configured.")
+
     origin = f"{payload.current_stop}, {settings.google_maps_location_suffix}"
     destination = f"{payload.destination}, {settings.google_maps_location_suffix}"
-    
+
     params = {
         "origin": origin,
         "destination": destination,
@@ -599,7 +603,7 @@ async def directions(payload: PredictRequest) -> dict:
         "alternatives": "true",
         "key": settings.google_maps_api_key,
     }
-    
+
     url = f"https://maps.googleapis.com/maps/api/directions/json?{urlencode(params)}"
     async with httpx.AsyncClient() as client:
         try:
@@ -607,4 +611,6 @@ async def directions(payload: PredictRequest) -> dict:
             resp.raise_for_status()
             return resp.json()
         except httpx.HTTPError as exc:
-            raise HTTPException(status_code=502, detail=f"Google API Error: {str(exc)}") from exc
+            # Never include `str(exc)` in responses or logs because it contains the API key query param.
+            logger.warning("Upstream Google Directions request failed: %s", type(exc).__name__)
+            raise HTTPException(status_code=502, detail="Upstream directions service unavailable.") from exc

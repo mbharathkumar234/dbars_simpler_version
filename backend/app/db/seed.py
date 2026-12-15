@@ -19,6 +19,13 @@ from app.db.database import get_db, init_db
 
 async def seed() -> None:
     """Wipe or populate the DB with initial demo data."""
+    import os
+    env_name = os.getenv("ENV", os.getenv("APP_ENV", "development")).strip().lower()
+    admin_password = os.getenv("DEFAULT_ADMIN_PASSWORD", "admin123")
+    depot_password = os.getenv("DEFAULT_DEPOT_PASSWORD", "depot123")
+    if env_name == "production" and (admin_password == "admin123" or depot_password == "depot123"):
+        raise RuntimeError("Refusing to seed default credentials in production.")
+
     await init_db()
     print("[DB] Database initialized.")
 
@@ -34,7 +41,7 @@ async def seed() -> None:
             await db.users.insert_one({
                 "email": "admin@bmtc.gov.in",
                 "name": "Admin",
-                "password_hash": hash_password("admin123"),
+                "password_hash": hash_password(admin_password),
                 "role": "admin",
                 "preferred_lang": "en",
                 "reliability": 1.0,
@@ -46,7 +53,7 @@ async def seed() -> None:
             await db.users.insert_one({
                 "email": "depot@bmtc.gov.in",
                 "name": "Depot Manager",
-                "password_hash": hash_password("depot123"),
+                "password_hash": hash_password(depot_password),
                 "role": "depot_manager",
                 "preferred_lang": "en",
                 "reliability": 1.0,
@@ -57,9 +64,6 @@ async def seed() -> None:
         print("[SEED] Default admin and depot manager accounts ensured.")
 
     print("\n[DONE] Database initialization complete!")
-    print("   Default accounts:")
-    print("   Admin:    admin@bmtc.gov.in / admin123")
-    print("   Depot:    depot@bmtc.gov.in / depot123")
 
 
 if __name__ == "__main__":
