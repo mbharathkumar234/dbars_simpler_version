@@ -1,6 +1,6 @@
 import CommuterLogin from "../components/CommuterLogin";
 import { FormEvent, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { motion } from "framer-motion";
 import { BusFront, Loader2, LogIn } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
@@ -10,7 +10,7 @@ import toast from "react-hot-toast";
 export default function Login() {
   const { login } = useAuth();
   const { t } = useLanguage();
-  const navigate = useNavigate();
+  const { state } = useLocation();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -21,7 +21,6 @@ export default function Login() {
     try {
       await login(email, password);
       toast.success("Welcome back!");
-      navigate("/dashboard");
     } catch (err: any) {
       toast.error(err.message || "Login failed");
     } finally {
@@ -43,6 +42,8 @@ export default function Login() {
           <p>{t("auth.login_subtitle")}</p>
         </div>
 
+        {state?.vote && <p>Sign in to vote. We’ll check your boarding stop before you submit.</p>}
+        <Link to="/predict" className="secondary-button">{t("nav.predict")} · No login needed</Link>
         <CommuterLogin />
         <form onSubmit={handleSubmit} className="auth-form">
           <div className="form-group">
@@ -61,7 +62,7 @@ export default function Login() {
         </form>
 
         <div className="auth-footer">
-          <p>{t("auth.no_account")} <Link to="/register" className="text-accent">{t("nav.register")}</Link></p>
+          <p>{t("auth.no_account")} <Link state={state} to="/register" className="text-accent">{t("nav.register")}</Link></p>
         </div>
 
       </motion.div>

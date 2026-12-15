@@ -1,5 +1,5 @@
 import { useRef, FormEvent, useState, useEffect } from "react";
-import { useSearchParams, useNavigate } from "react-router-dom";
+import { Link, useSearchParams, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { ArrowLeft, ArrowRightLeft, Loader2, Mic, Search, Sparkles, Info, Clock, X, Users } from "lucide-react";
 import toast from "react-hot-toast";
@@ -189,7 +189,7 @@ export default function PredictPage() {
   const [showAllOptions, setShowAllOptions] = useState(false);
   const navigate = useNavigate();
   const { history, addHistory, removeHistory, clearHistory } = useSearchHistory("bmtc_history_predict_routes");
-  const { token } = useAuth();
+  const { token, user } = useAuth();
   // What speech recognition actually heard, shown back verbatim so a wrong
   // transcription is visible rather than silently searched.
   const [heard, setHeard] = useState("");
@@ -356,13 +356,18 @@ export default function PredictPage() {
               <span>Heard: “{heard}” — correct the stops above if that isn’t right.</span>
             </p>
           )}
-          {error && <p className="error-text">{error}</p>}
+          {error && !preview.length && <p className="error-text">{error}</p>}
           <button type="submit" className="bento-btn" style={{ width: '100%', display: 'flex', justifyContent: 'center', gap: '8px' }} disabled={loading}>
             {loading ? <Loader2 className="animate-spin" size={18} /> : <Search size={18} />}
             <span>{loading ? t("predict.searching") : t("predict.search")}</span>
           </button>
         </form>
 
+        {(!user || user.role === "commuter") && (preview.length > 0 || result) && (
+          <Link to="/vote" className="primary-button mb-4" state={{ destination: selectedStop(destination) }}>
+            {t("nav.vote")}
+          </Link>
+        )}
         {loading && !preview.length && (
           <p role="status">No exact timetable connection found. Checking other stop names and routes…</p>
         )}
@@ -387,7 +392,7 @@ export default function PredictPage() {
                 </ol>
               </>
             )}
-            <span className="text-muted">{loading ? "Checking route details and service alerts…" : "Timetable preview only"}</span>
+            <span className="text-muted">{loading ? "Checking route details and service alerts…" : "Showing the saved timetable. Full route details are unavailable."}</span>
           </section>
         )}
 

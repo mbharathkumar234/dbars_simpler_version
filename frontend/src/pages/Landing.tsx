@@ -38,8 +38,8 @@ export default function Landing() {
           <p className="landing-subtitle">{t("landing.subtitle")}</p>
 
           <div className="landing-cta-group">
-            <Link to="/register" className="primary-button">
-              {t("landing.cta_register")} <ArrowRight size={16} />
+            <Link to="/predict" className="primary-button">
+              {t("nav.predict")} <ArrowRight size={16} />
             </Link>
             <Link to="/login" className="secondary-button">
               {t("auth.login_btn")}

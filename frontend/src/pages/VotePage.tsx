@@ -1,7 +1,7 @@
 import { readLocation } from "../lib/readLocation";
 import { FormEvent, useEffect, useState } from "react";
 import { motion } from "framer-motion";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Loader2, Mic, Vote, CheckCircle, AlertTriangle, Map, ArrowLeft, Bus, Clock, TrainFront } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
 import { useLanguage } from "../contexts/LanguageContext";
@@ -64,7 +64,8 @@ export default function VotePage({ historyOnly = false }: { historyOnly?: boolea
     void detect();
     return () => { active = false; };
   }, [token, attempt, historyOnly]);
-  const [destination, setDestination] = useState("");
+  const { state } = useLocation();
+  const [destination, setDestination] = useState<string>(state?.destination ?? "");
   // timePref is the enum value sent to the backend: any|morning_peak|afternoon|evening_peak|night
   const [timePref, setTimePref] = useState("morning_peak");
   // displayTime is only used for the clock UI label

@@ -1,5 +1,5 @@
 import { FormEvent, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { motion } from "framer-motion";
 import { BusFront, Loader2, UserPlus } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
@@ -10,7 +10,7 @@ import toast from "react-hot-toast";
 export default function Register() {
   const { register } = useAuth();
   const { t } = useLanguage();
-  const navigate = useNavigate();
+  const { state } = useLocation();
   const [form, setForm] = useState<{
     name: string; email: string; password: string; phone: string;
     preferred_lang: string; role: string;
@@ -55,7 +55,6 @@ export default function Register() {
     try {
       await register({ ...form, code });
       toast.success("Email verified!");
-      navigate("/dashboard", { replace: true });
     } catch (err: any) {
       setError(err.message || "Registration failed");
     } finally {
@@ -124,7 +123,7 @@ export default function Register() {
         </form>
 
         <div className="auth-footer">
-          <p>{t("auth.has_account")} <Link to="/login">{t("nav.login")}</Link></p>
+          <p>{t("auth.has_account")} <Link state={state} to="/login">{t("nav.login")}</Link></p>
         </div>
       </motion.div>
     </div>

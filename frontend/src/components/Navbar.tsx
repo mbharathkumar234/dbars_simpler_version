@@ -56,6 +56,7 @@ export default function Navbar() {
         ] : []),
       ]
     : [
+        { to: "/predict", icon: <Map size={16} />, label: t("nav.predict") },
         { to: "/login", icon: <User size={16} />, label: t("nav.login") },
         { to: "/register", icon: <Sparkles size={16} />, label: t("nav.register") },
       ];

@@ -345,3 +345,8 @@ RATE_LIMIT_PER_MINUTE=120
 MONGO_URI=mongodb://mongo:27017
 JWT_SECRET_KEY=your-secure-jwt-secret
 ```
+## Public bus search
+
+[Find Bus](https://dbars-bengaluru.onrender.com/predict) runs on Render Static. Build from the repository root with `cd frontend && npm ci --no-audit --no-fund && VITE_API_URL=https://dbars-commuter.onrender.com/dbars-api npm run build`. Publish `frontend/dist` and rewrite `/*` to `/index.html`. Keep the original service for API calls and existing links. Both sites use the same accounts, with separate browser sessions.
+
+Guests can search the bundled stop catalogue and timetable while the API wakes. The service worker caches public search assets and an offline shell. Full route details, login, favourites and votes require a connection. A guest choosing Vote for Route returns to voting after authentication with the destination prefilled. GPS still determines the boarding stop. If the frontend hostname changes, update API CORS and Google JavaScript origins together.

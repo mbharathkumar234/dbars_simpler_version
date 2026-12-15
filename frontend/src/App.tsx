@@ -1,4 +1,5 @@
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { lazy, Suspense } from "react";
+import { useLocation, BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { Toaster } from "react-hot-toast";
 import { AuthProvider, useAuth } from "./contexts/AuthContext";
 import { LanguageProvider } from "./contexts/LanguageContext";
@@ -7,20 +8,21 @@ import { LanguageProvider } from "./contexts/LanguageContext";
 import Landing from "./pages/Landing";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
-import CommuterDashboard from "./pages/CommuterDashboard";
-import VotePage from "./pages/VotePage";
-import PredictPage from "./pages/PredictPage";
-import SharedTripView from "./pages/SharedTripView";
-import AdminDashboard from "./pages/AdminDashboard";
-import DepotDashboard from "./pages/DepotDashboard";
+const CommuterDashboard = lazy(() => import("./pages/CommuterDashboard"));
+const VotePage = lazy(() => import("./pages/VotePage"));
+const PredictPage = lazy(() => import("./pages/PredictPage"));
+const SharedTripView = lazy(() => import("./pages/SharedTripView"));
+const AdminDashboard = lazy(() => import("./pages/AdminDashboard"));
+const DepotDashboard = lazy(() => import("./pages/DepotDashboard"));
 import Navbar from "./components/Navbar";
 
 // A simple wrapper to keep unauthorized users out of sensitive pages
 function ProtectedRoute({ children, roles }: { children: React.ReactNode; roles?: string[] }) {
   const { user, loading, isAuthenticated } = useAuth();
 
+  const location = useLocation();
   if (loading) return <div className="page-loader">Loading...</div>;
-  if (!isAuthenticated) return <Navigate to="/login" />;
+  if (!isAuthenticated) return <Navigate to="/login" replace state={location.pathname === "/vote" ? { vote: true, destination: location.state?.destination } : null} />;
   if (roles && user && !roles.includes(user.role)) return <Navigate to="/dashboard" />;
 
   return <>{children}</>;
@@ -38,15 +40,18 @@ function DashboardRouter() {
 
 function AppRoutes() {
   const { isAuthenticated, user } = useAuth();
+  const { state } = useLocation();
+  const afterLogin = state?.vote && user?.role === "commuter" ? "/vote" : "/dashboard";
 
   return (
     <div className="app-shell">
       <Navbar />
       <main className="page-container">
+        <Suspense fallback={<p role="status">Loading…</p>}>
         <Routes>
           <Route path="/" element={isAuthenticated ? <Navigate to="/dashboard" /> : <Landing />} />
-          <Route path="/login" element={isAuthenticated ? <Navigate to="/dashboard" /> : <Login />} />
-          <Route path="/register" element={isAuthenticated ? <Navigate to="/dashboard" /> : <Register />} />
+          <Route path="/login" element={isAuthenticated ? <Navigate replace to={afterLogin} state={state} /> : <Login />} />
+          <Route path="/register" element={isAuthenticated ? <Navigate replace to={afterLogin} state={state} /> : <Register />} />
           {/* Public: a trusted contact viewing a shared trip may not have
               an app account -- see SharedTripView.tsx and
               safety_service.py's create_trip_share docstring. */}
@@ -56,7 +61,7 @@ function AppRoutes() {
           <Route path="/dashboard" element={<ProtectedRoute><DashboardRouter /></ProtectedRoute>} />
           <Route path="/requests" element={<ProtectedRoute roles={["commuter"]}><VotePage key="history" historyOnly /></ProtectedRoute>} />
           <Route path="/vote" element={<ProtectedRoute><VotePage /></ProtectedRoute>} />
-          <Route path="/predict" element={<ProtectedRoute><PredictPage /></ProtectedRoute>} />
+          <Route path="/predict" element={<PredictPage />} />
 
           {/* Back-office admin views — admin only */}
           <Route path="/admin" element={<ProtectedRoute roles={["admin"]}><AdminDashboard /></ProtectedRoute>} />
@@ -67,6 +72,7 @@ function AppRoutes() {
           {/* Catch-all to keep people from hitting 404s */}
           <Route path="*" element={<Navigate to="/" />} />
         </Routes>
+        </Suspense>
       </main>
     </div>
   );

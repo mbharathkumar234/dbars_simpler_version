@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import { apiFetch } from "../lib/apiClient";
 
@@ -10,8 +9,8 @@ type GoogleButton = {
 
 export default function CommuterLogin() {
   const { acceptSession } = useAuth();
-  const navigate = useNavigate();
   const google = useRef<HTMLDivElement>(null);
+  const [waiting, setWaiting] = useState(false);
   const [clientId, setClientId] = useState("");
   const [message, setMessage] = useState("");
 
@@ -25,16 +24,20 @@ export default function CommuterLogin() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.detail || "Google sign-in failed.");
       acceptSession(data);
-      navigate("/dashboard");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Sign-in failed.");
     }
   }
 
   useEffect(() => {
+    const timer = window.setTimeout(() => setWaiting(true), 3000);
     apiFetch("/auth/commuter/options").then(r => r.ok && r.json()).then(data => {
       if (data?.google) setClientId(data.google);
-    }).catch(() => {});
+    }).catch(() => {}).finally(() => {
+      clearTimeout(timer);
+      setWaiting(false);
+    });
+    return () => clearTimeout(timer);
   }, []);
 
   useEffect(() => {
@@ -53,6 +56,7 @@ export default function CommuterLogin() {
     return () => { script.onload = null; script.remove(); };
   }, [clientId]);
 
+  if (waiting) return <p role="status">Connecting to sign-in services. You can find a bus while you wait.</p>;
   if (!clientId) return null;
   return <section className="auth-form">
     <div ref={google} />

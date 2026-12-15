@@ -1,0 +1,9 @@
+{
+  "name": "DBARS Bengaluru Bus Finder",
+  "short_name": "DBARS",
+  "start_url": "/predict",
+  "display": "standalone",
+  "theme_color": "#0d9488",
+  "background_color": "#ffffff",
+  "icons": [{"src":"/bus.svg","sizes":"any","type":"image/svg+xml","purpose":"any"}]
+}
