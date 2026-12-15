@@ -67,6 +67,8 @@ with ThreadingHTTPServer(("127.0.0.1", 0), lambda *args: Site(*args, directory="
             else:
                 guide.get_by_text("Remind me next week").click()
             guide.wait_for(state="hidden")
+            # Native dialog close events are queued after the element becomes hidden.
+            page.wait_for_function("Number(localStorage.getItem('dbars-install-after')) > Date.now()")
             page.evaluate("dispatchEvent(new Event('dbars:signed-in'))")
             assert not guide.is_visible()
             ctx.set_offline(True)
