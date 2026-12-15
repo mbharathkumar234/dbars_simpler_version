@@ -32,4 +32,4 @@ COPY --chown=dbars:dbars backend/artifacts/metrics.json backend/artifacts/metric
 ENV PYTHONPATH=/srv/backend PYTHONUNBUFFERED=1 ENV=production
 USER dbars
 EXPOSE 8000
-CMD ["sh", "-c", "exec uvicorn deployment.site:app --host 0.0.0.0 --port ${PORT:-8000}"]
+CMD ["sh", "-c", "exec uvicorn deployment.site:app --no-access-log --host 0.0.0.0 --port ${PORT:-8000}"]

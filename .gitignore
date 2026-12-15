@@ -52,3 +52,9 @@ backend/.env.*
 
 /frontend/src/services/stops.json
 /frontend/src/services/paths.json
+
+# Local code analysis, reports and credentials
+graphify-out/
+.archify/
+*.pem
+*.key

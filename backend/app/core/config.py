@@ -83,6 +83,14 @@ class Settings:
     # configured Nginx) -- see rate_limit.py's docstring for why this
     # defaults to false everywhere else.
     trust_proxy_headers: bool = os.getenv("TRUST_PROXY_HEADERS", "false").strip().lower() == "true"
+    environment: str = os.getenv("ENV", os.getenv("APP_ENV", "development")).strip().lower()
+    auth_rate_limit_per_minute: int = int(os.getenv("AUTH_RATE_LIMIT_PER_MINUTE", "20"))
+    max_request_body_bytes: int = int(os.getenv("MAX_REQUEST_BODY_BYTES", str(1024 * 1024)))
+    access_token_expire_seconds: int = int(os.getenv("ACCESS_TOKEN_EXPIRE_SECONDS", str(60 * 60 * 24)))
+
+    @property
+    def is_production(self) -> bool:
+        return self.environment == "production"
 
 
 settings = Settings()

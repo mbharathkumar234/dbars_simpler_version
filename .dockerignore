@@ -8,3 +8,10 @@ node_modules/
 backend/.env
 backend/artifacts/
 android/build/
+
+**/.env*
+**/*.pem
+**/*.key
+**/node_modules
+**/.venv
+**/__pycache__

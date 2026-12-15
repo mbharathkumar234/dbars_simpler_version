@@ -128,13 +128,15 @@ def test_unknown_route_changes_nothing():
 
 # ── endpoint ─────────────────────────────────────────────────────────────────
 @pytest.fixture(scope="module")
-def client():
+def client(staff_directory):
+    global _ids
+    _ids = staff_directory
     with TestClient(create_app()) as test_client:
         yield test_client
 
 
 def _auth(role: str) -> dict:
-    token = create_access_token(f"uid-{role}", f"{role}@example.com", role, role.title())
+    token = create_access_token(str(_ids[role]), f"{role}@example.com", role, role.title())
     return {"Authorization": f"Bearer {token}"}
 
 

@@ -7,6 +7,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.auth.auth import UserRole, get_current_user, require_role
+from app.core.config import settings
+from app.core.rate_limit import get_client_ip
 from app.ml.blocking import haversine_km
 from app.ml.distance import StopRecord
 from app.services.vote_service import get_pair_demand, get_vote_aggregation, submit_vote
@@ -64,7 +66,7 @@ async def create_vote(payload: VoteRequest, request: Request,
         raise HTTPException(422, "Choose a destination from the stop list.")
     if destination.casefold() == stop.stop_name.casefold():
         raise HTTPException(422, "Choose a different destination from your boarding stop.")
-    client_ip = request.client.host if request.client else None
+    client_ip = get_client_ip(request, settings.trust_proxy_headers)
     
     vote_record = await submit_vote(
         user_id=user["sub"],
@@ -283,8 +285,8 @@ async def vote_allocation(
 
 @router.get("/aggregate")
 async def vote_aggregate(
-    current_stop: str | None = Query(None),
-    destination: str | None = Query(None),
+    current_stop: str | None = Query(None, max_length=120),
+    destination: str | None = Query(None, max_length=120),
     days: int = Query(30, ge=1, le=365),
     user: dict = Depends(require_role(UserRole.ADMIN, UserRole.DEPOT_MANAGER)),
 ) -> dict:

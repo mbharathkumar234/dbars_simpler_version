@@ -55,8 +55,10 @@ else:
  
 
 ALGORITHM = "HS256"
-ACCESS_TOKEN_EXPIRE_SECONDS = 60 * 60 * 24  # 24 hours for demo convenience
+ACCESS_TOKEN_EXPIRE_SECONDS = settings.access_token_expire_seconds
 REFRESH_TOKEN_EXPIRE_SECONDS = 60 * 60 * 24 * 7  # 7 days
+PBKDF2_ITERATIONS = 600_000
+LEGACY_PBKDF2_ITERATIONS = 100_000
 
 TOKEN_TYPE_ACCESS = "access"
 TOKEN_TYPE_REFRESH = "refresh"
@@ -73,19 +75,32 @@ class UserRole(str, Enum):
 # ── Password hashing (bcrypt-compatible using hashlib for zero extra deps) ──
  
 def hash_password(password: str) -> str:
-    """Hash a password using PBKDF2-SHA256 (stdlib, no bcrypt needed)."""
+    """Hash a password using PBKDF2-SHA256 with 600,000 iterations (OWASP ASVS)."""
     import os
     salt = os.urandom(16)
-    dk = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, 100_000)
-    return salt.hex() + ":" + dk.hex()
+    dk = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, PBKDF2_ITERATIONS)
+    return f"pbkdf2_sha256${PBKDF2_ITERATIONS}${salt.hex()}${dk.hex()}"
+
+
+def needs_rehash(password_hash: str) -> bool:
+    """Return True if a stored hash uses legacy iteration count or format."""
+    return not password_hash.startswith(f"pbkdf2_sha256${PBKDF2_ITERATIONS}$")
  
  
 def verify_password(password: str, password_hash: str) -> bool:
-    """Verify a password against a PBKDF2-SHA256 hash."""
+    """Verify a password against PBKDF2-SHA256 (current or legacy format)."""
     try:
+        if password_hash.startswith("pbkdf2_sha256$"):
+            _, iter_str, salt_hex, dk_hex = password_hash.split("$", 3)
+            iterations = int(iter_str)
+            if iterations < LEGACY_PBKDF2_ITERATIONS:
+                return False
+            salt = bytes.fromhex(salt_hex)
+            dk = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, iterations)
+            return hmac.compare_digest(dk.hex(), dk_hex)
         salt_hex, dk_hex = password_hash.split(":", 1)
         salt = bytes.fromhex(salt_hex)
-        dk = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, 100_000)
+        dk = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, LEGACY_PBKDF2_ITERATIONS)
         return hmac.compare_digest(dk.hex(), dk_hex)
     except Exception:
         return False
@@ -128,6 +143,9 @@ def decode_token(token: str, secret: str | None = None) -> dict[str, Any]:
         if len(parts) != 3:
             raise ValueError("Invalid token format")
         header_b64, payload_b64, signature = parts
+        header = json.loads(_b64_decode(header_b64))
+        if header.get("alg") != ALGORITHM or header.get("typ") != "JWT":
+            raise ValueError("Unsupported token header")
         expected_sig = _sign(f"{header_b64}.{payload_b64}", secret or SECRET_KEY)
         if not hmac.compare_digest(signature, expected_sig):
             raise ValueError("Invalid signature")
@@ -138,7 +156,7 @@ def decode_token(token: str, secret: str | None = None) -> dict[str, Any]:
     except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=f"Invalid or expired token: {exc}",
+            detail="Invalid or expired token.",
             headers={"WWW-Authenticate": "Bearer"},
         ) from exc
  
@@ -189,9 +207,11 @@ async def get_current_user(request: Request) -> dict[str, Any]:
     if not uid or not ObjectId.is_valid(uid):
         raise HTTPException(401, "Invalid account.")
     async for db in get_db():
-        account = await db.users.find_one({"_id": ObjectId(uid)}, {"token_version": 1, "is_active": 1})
+        account = await db.users.find_one({"_id": ObjectId(uid)}, {"token_version": 1, "is_active": 1, "role": 1})
         if not account or not account.get("is_active", 1) or account.get("token_version", 0) != payload.get("ver", 0):
             raise HTTPException(401, "Session expired. Sign in again.")
+        if account.get("role") != payload.get("role"):
+            raise HTTPException(401, "Account role changed. Sign in again.")
         return payload
     raise HTTPException(503, "Account service unavailable.")
 

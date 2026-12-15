@@ -56,7 +56,7 @@ async def static_feed() -> FileResponse:
         logger.exception("GTFS feed build failed")
         raise HTTPException(
             status_code=503,
-            detail=f"The GTFS feed could not be built: {exc}",
+            detail="The GTFS feed could not be built.",
         ) from exc
 
     path = gtfs_feed_service.feed_path
@@ -88,7 +88,7 @@ async def rebuild_feed(user: dict = Depends(require_role(UserRole.ADMIN))) -> di
         report = await gtfs_feed_service.ensure_built(force=True)
     except Exception as exc:
         logger.exception("GTFS rebuild requested by %s failed", user.get("sub"))
-        raise HTTPException(status_code=500, detail=f"Rebuild failed: {exc}") from exc
+        raise HTTPException(status_code=500, detail="GTFS rebuild failed.") from exc
     return {"status": "ok", "report": report.as_dict()}
 
 

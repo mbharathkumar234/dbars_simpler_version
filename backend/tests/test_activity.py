@@ -28,7 +28,7 @@ def test_ist_days_distinct_users_and_ordering():
 
 def test_activity_is_admin_only(monkeypatch):
     db = AsyncMock()
-    db.users.find_one.return_value = {"is_active": 1, "token_version": 0}
+    db.users.find_one.return_value = {"is_active": 1, "token_version": 0, "role": "commuter"}
     async def fixture():
         yield db
     monkeypatch.setattr("app.db.database.get_db", fixture)
@@ -37,9 +37,12 @@ def test_activity_is_admin_only(monkeypatch):
     client = TestClient(app)
     assert client.get("/admin/activity").status_code == 401
     for role in ["commuter", "depot_manager"]:
+        db.users.find_one.return_value["role"] = role
         token = create_access_token(str(ObjectId()), "test@example.org", role, "Test")
         assert client.get("/admin/activity", headers={"Authorization": "Bearer " + token}).status_code == 403
-    db.users.find_one.return_value = {"is_active": 1, "token_version": 1}
+    db.users.find_one.return_value["role"] = "commuter"
+    assert client.get("/admin/activity", headers={"Authorization": "Bearer " + token}).status_code == 401
+    db.users.find_one.return_value = {"is_active": 1, "role": role, "token_version": 1}
     assert client.get("/admin/activity", headers={"Authorization": "Bearer " + token}).status_code == 401
 
 

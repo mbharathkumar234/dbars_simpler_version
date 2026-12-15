@@ -4,6 +4,29 @@
 
 A production-style full-stack web app that predicts the best BMTC bus number from a commuter's current stop and destination bus stop, and turns commuter votes into demand-driven bus allocation for depot managers. The project trains from `dataset/routes_cleaned.csv`, exposes FastAPI prediction endpoints, and ships a polished React + TypeScript dashboard.
 
+## Security and release gates
+
+This branch is a review candidate based on the deployed 8a797eb release. Open [the audit report](SECURITY_AUDIT_REPORT.md), [threat model](THREAT-MODEL.md), [security policy](SECURITY.md) and [production checklist](DEPLOYMENT_SECURITY.md) before rollout.
+
+```mermaid
+flowchart LR
+    Scan[QR /vote] --> UI[Render Static Site]
+    Guest[Guest /predict] --> UI
+    UI --> Catalogue[Public browser catalogue]
+    UI -->|HTTPS and explicit bearer token for protected routes| API[Render FastAPI /dbars-api]
+    API --> Limits[Size limits and request quotas]
+    Limits --> Identity[Token, account status, role and version]
+    Identity --> Features[Votes, favourites and staff operations]
+    Identity --> DB[(MongoDB Atlas)]
+    Features --> DB
+    Limits --> Recovery[Registration and password reset]
+    Recovery --> Mail[Brevo]
+    Recovery --> DB
+    Limits --> Google[Google Identity verification]
+```
+
+Use /vote for public QR material. Recovery starts with Forgot password on the login page. Google-only users continue with Google. API tests use synthetic accounts. Run `python -m pytest tests` from backend against an isolated environment and `npm ci && npm run build` from frontend. Never use a production MongoDB connection for tests.
+
 ## Commuter navigation
 
 | Tab | URL | Behaviour |
@@ -181,15 +204,9 @@ Or run them in two separate PowerShell terminals:
 
 ---
 
-### Demo Accounts for Presentation
+### Local accounts
 
-| Role | Email | Password | Permissions & Features |
-| :--- | :--- | :--- | :--- |
-| **System Admin** | `admin@bmtc.gov.in` | `admin123` | Full dashboard, fleet analytics, audit logs, fleet observability |
-| **Depot Manager** | `depot@bmtc.gov.in` | `depot123` | Blocking scenarios, crew duty planning, depot rosters |
-| **Commuter / Public** | Any new signup | *(User chosen)* | Find Bus, Vote for Route, My Votes |
-
----
+Use a dedicated development database. Create commuter accounts using registration or Google. For local staff bootstrap only, supply unique private credentials and disable seeding immediately afterwards. Never share staff passwords in documentation or screenshots.
 
 ## Detailed Local Setup
 
@@ -314,7 +331,7 @@ npm run build
 
 ---
 
-## Docker Full-Stack Deployment
+## Docker Compose for local development
 
 To run the entire system (Frontend, Backend, and MongoDB) inside Docker containers:
 
@@ -343,7 +360,7 @@ ARTIFACT_DIR=/app/artifacts
 CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173,https://localhost
 RATE_LIMIT_PER_MINUTE=120
 MONGO_URI=mongodb://mongo:27017
-JWT_SECRET_KEY=your-secure-jwt-secret
+# Supply JWT_SECRET_KEY through your secret store
 ```
 ## Public bus search
 

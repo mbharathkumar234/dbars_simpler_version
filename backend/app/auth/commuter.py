@@ -18,7 +18,10 @@ from pymongo.errors import DuplicateKeyError
 
 from app.auth.auth import SECRET_KEY, hash_password, verify_password
 from app.auth.routes import session_for
+from app.core.config import settings
+from app.core.rate_limit import get_client_ip
 from app.db.database import get_db
+from app.services import audit_service
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -69,7 +72,7 @@ class Address(BaseModel):
 
 class RegisterRequest(Address):
     name: str = Field(min_length=2, max_length=100, pattern=r"\S.*\S")
-    password: str = Field(min_length=6, max_length=100)
+    password: str = Field(min_length=6, max_length=128)
     preferred_lang: Literal["en", "kn", "hi", "te"] = "en"
     code: str = Field(pattern=r"^[0-9]{6}$")
 
@@ -103,8 +106,7 @@ async def issue_code(email, request, db, *, reset_tasks=None):
     key = digest(("reset:" if reset_tasks is not None else "register:") + email)
     codes = db.commuter_codes
     day = now.date().isoformat()
-    await codes.create_index("expires", expireAfterSeconds=0)
-    client_ip = request.client.host
+    client_ip = get_client_ip(request, settings.trust_proxy_headers)
     await quota(codes, day + ":ip:" + digest(client_ip), 30, now)
     await quota(codes, day + ":email:" + key, 5, now, 60)
     if reset_tasks is not None:
@@ -188,6 +190,7 @@ async def reset_password(payload: ResetPassword, db=Depends(get_db)):
     })
     if not result.matched_count:
         raise HTTPException(409, "Account changed. Request another code.")
+    await audit_service.record("auth.password_reset", target_id=str(proof["uid"]))
     return {"changed": True}
 
 
