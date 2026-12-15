@@ -1,7 +1,7 @@
 {
-  "name": "DBARS Bengaluru Bus Finder",
+  "name": "DBARS — Demand Based Bus Allocation and Routing System",
   "short_name": "DBARS",
-  "start_url": "/predict",
+  "start_url": "/vote",
   "display": "standalone",
   "theme_color": "#0d9488",
   "background_color": "#ffffff",

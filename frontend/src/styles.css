@@ -206,20 +206,26 @@ h1, h2, h3, h4 {
 .brand-text small {
   font-size: 0.7rem;
   color: var(--muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 17rem;
+  white-space: normal;
+  line-height: 1.25;
+  margin-top: .15rem;
+  max-width: 19rem;
 }
-
-/* On a phone the topbar carries the brand, the portal badge and the menu
-   button in ~375px. The full expansion needs ~15rem of that on its own, so
-   it drops out here and the landing hero remains where it is read. */
-@media (max-width: 640px) {
-  .brand-text small {
-    display: none;
-  }
+.brand .brand-icon { flex-shrink: 0; }
+.mobile-nav-header { flex-wrap: wrap; gap: .5rem; overflow-wrap: anywhere; }
+.vote-entry.auth-card { gap: 1rem; padding: clamp(1.1rem, 4vw, 2rem); }
+.vote-entry .auth-form { gap: .85rem; }
+.vote-entry .auth-header h1 { margin-top: .5rem; }
+.entry-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 4px;
+  background: var(--gradient-brand-subtle);
+  border-radius: 14px;
 }
+.entry-tabs > * { text-align: center; padding: .7rem; font-weight: 700; }
+.entry-tabs span { border-radius: 11px; background: var(--surface-strong); box-shadow: var(--shadow-sm); }
+.entry-tabs a { color: var(--brand-strong); }
 
 .desktop-nav {
   display: flex;
@@ -1612,8 +1618,8 @@ h1, h2, h3, h4 {
     -webkit-backdrop-filter: none;
     background: var(--surface-strong);
   }
-  .brand-text small { display: none; }
-  .brand .portal-badge { font-size: .62rem; padding: .25rem .45rem; }
+  .brand-text small { font-size: .69rem; max-width: 13rem; }
+  .brand .portal-badge { display: none; }
   .mobile-menu-btn { width: 44px; height: 44px; flex-shrink: 0; }
   .mobile-nav-overlay { padding: 4.75rem .75rem 1rem; }
   .mobile-nav-container { padding: 1rem; max-height: calc(100dvh - 6rem); }

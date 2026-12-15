@@ -32,8 +32,8 @@ export default function Navbar() {
   const commuter = user?.role === "commuter";
   const navLinks = commuter ? [
     { to: "/dashboard", icon: <Home size={19} />, label: t("nav.home") },
-    { to: "/predict", icon: <Map size={19} />, label: t("nav.predict") },
     { to: "/vote", icon: <Vote size={19} />, label: t("nav.vote") },
+    { to: "/predict", icon: <Map size={19} />, label: t("nav.predict") },
     { to: "/requests", icon: <ClipboardList size={19} />, label: t("vote.my_votes") },
   ] : isAuthenticated
     ? [
@@ -56,7 +56,7 @@ export default function Navbar() {
         ] : []),
       ]
     : [
-        { to: "/predict", icon: <Map size={16} />, label: t("nav.predict") },
+        { to: "/vote", icon: <Vote size={16} />, label: t("nav.vote") },
         { to: "/login", icon: <User size={16} />, label: t("nav.login") },
         { to: "/register", icon: <Sparkles size={16} />, label: t("nav.register") },
       ];
@@ -66,7 +66,8 @@ export default function Navbar() {
   const roleBadgeClass = isAdmin ? "admin" : isDepot ? "depot" : "commuter";
 
   // Helper: close and navigate
-  const go = (path: string) => { setMenuOpen(false); navigate(path); };
+  const entryState = !isAuthenticated && location.state?.vote ? location.state : null;
+  const go = (path: string) => { setMenuOpen(false); navigate(path, { state: entryState }); };
 
   return (
     <>
@@ -75,7 +76,7 @@ export default function Navbar() {
         <div className="brand-icon"><BusFront size={20} /></div>
         <div className="brand-text">
           <strong>DBARS</strong>
-          <small>Demand Based Bus Allocation &amp; Routing System</small>
+          <small>{t("landing.title_2")}</small>
         </div>
         {isAuthenticated && (
           <span className={`portal-badge ${location.pathname.startsWith('/admin') ? 'admin' : location.pathname.startsWith('/depot') ? 'depot' : 'commuter'}`} style={{ marginLeft: '0.25rem' }}>
@@ -90,6 +91,7 @@ export default function Navbar() {
           <Link
             key={link.to}
             to={link.to}
+            state={entryState}
             className={location.pathname === link.to ? "nav-active" : ""}
           >
             {link.icon} <span>{link.label}</span>
@@ -138,7 +140,7 @@ export default function Navbar() {
                   <BusFront size={16} color="white" />
                 </div>
                 <div>
-                  <div style={{ fontWeight: 700, fontSize: '0.95rem', lineHeight: 1.2 }}>DBARS</div>
+                  <div className="brand-text"><strong>DBARS</strong><small>{t("landing.title_2")}</small></div>
                   <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', lineHeight: 1 }}>
                     {user?.email || "Navigation Portal"}
                   </div>
@@ -186,7 +188,7 @@ export default function Navbar() {
                   { icon: <Map size={16} style={{ color: 'var(--brand)' }} />, label: "🔍 Enlarge & View Metro Map 2025", action: () => { setMenuOpen(false); setShowMetroModal(true); } },
                   { icon: <UserCircle size={16} />, label: "Profile", action: () => go("/dashboard") },
                   { icon: <Settings size={16} />, label: "Settings", action: () => {} },
-                  { icon: <Info size={16} />, label: "About DBARS", action: () => {} },
+                  { icon: <Info size={16} />, label: "About this project", action: () => {} },
                   { icon: <HelpCircle size={16} />, label: "Help & Support", action: () => {} },
                 ].map(({ icon, label, action }) => (
                   <button

@@ -2,6 +2,7 @@
 import asyncio
 from typing import Literal
 import hmac
+import logging
 import os
 import secrets
 from datetime import datetime, timedelta, timezone
@@ -91,47 +92,110 @@ async def quota(collection, key, limit, now, cooldown=0):
 
 @router.post("/commuter/send")
 async def send(payload: Address, request: Request, db=Depends(get_db)):
+    await issue_code(payload.email.lower(), request, db)
+    return {"sent": True}
+
+
+async def issue_code(email, request, db, *, reset_tasks=None):
     if not options()["otp"]:
         raise HTTPException(503, "Email codes are unavailable.")
     now = datetime.now(timezone.utc)
-    email = payload.email.lower()
-    key = digest("register:" + email)
+    key = digest(("reset:" if reset_tasks is not None else "register:") + email)
     codes = db.commuter_codes
-    await codes.create_index("expires", expireAfterSeconds=0)
     day = now.date().isoformat()
-    await quota(codes, day + ":ip:" + digest(request.client.host), 30, now)
+    await codes.create_index("expires", expireAfterSeconds=0)
+    client_ip = request.client.host
+    await quota(codes, day + ":ip:" + digest(client_ip), 30, now)
     await quota(codes, day + ":email:" + key, 5, now, 60)
+    if reset_tasks is not None:
+        # Do account lookup and delivery after the same response for every address.
+        reset_tasks.add_task(send_recovery, db, email, key, day, now)
+        return
     await quota(codes, day + ":total", 300, now)
+    await deliver_code(codes, email, key, now)
+
+
+async def send_recovery(db, email, key, day, now):
+    account = await db.users.find_one({"email": email, "is_active": {"$ne": 0}},
+                                      {"role": 1, "password_hash": 1, "token_version": 1, "otp_verified_at": 1})
+    if not account or not account.get("password_hash"):
+        return
+    if account.get("role") == "commuter" and not account.get("otp_verified_at"):
+        return
+    try:
+        await quota(db.commuter_codes, day + ":total", 300, now)
+        await deliver_code(db.commuter_codes, email, key, now, account)
+    except HTTPException as exc:
+        logging.getLogger(__name__).warning("Recovery delivery unavailable (%s)", exc.status_code)
+
+
+async def deliver_code(codes, email, key, now, account=None):
     code = f"{secrets.randbelow(1000000):06d}"
     tag = digest(key + code)
-    await codes.replace_one({"_id": key}, {"tag": tag, "tries": 0,
-                            "expires": now + timedelta(minutes=5)}, upsert=True)
+    record = {"tag": tag, "tries": 0, "expires": now + timedelta(minutes=5)}
+    subject = "Verify your DBARS registration"
+    purpose = "registration"
+    if account:
+        record.update(uid=account["_id"], version=account.get("token_version", 0))
+        subject = "Reset your DBARS password"
+        purpose = "password reset"
+    await codes.replace_one({"_id": key}, record, upsert=True)
     try:
         async with httpx.AsyncClient(timeout=10) as client:
             result = await client.post("https://api.brevo.com/v3/smtp/email",
                 headers={"api-key": os.environ["BREVO_API_KEY"]},
                 json={"sender": {"name": "DBARS", "email": os.environ["BREVO_SENDER_EMAIL"]},
-                      "to": [{"email": email}], "subject": "Verify your DBARS registration",
-                      "textContent": f"Your DBARS registration code is {code}. It expires in 5 minutes. Never share it."})
+                      "to": [{"email": email}], "subject": subject,
+                      "textContent": f"Your DBARS {purpose} code is {code}. It expires in 5 minutes. Never share it."})
             result.raise_for_status()
     except httpx.HTTPError:
         await codes.delete_one({"_id": key, "tag": tag})
         raise HTTPException(503, "Could not send the code. Please try another sign-in method.")
-    return {"sent": True}
+
+
+async def consume_code(db, key, code):
+    if not options()["otp"]:
+        raise HTTPException(503, "Email codes are unavailable.")
+    active = {"_id": key, "tries": {"$lt": 5}, "expires": {"$gt": datetime.now(timezone.utc)}}
+    consumed = await db.commuter_codes.find_one_and_delete({**active, "tag": digest(key + code)})
+    if not consumed:
+        await db.commuter_codes.update_one(active, {"$inc": {"tries": 1}})
+        raise HTTPException(401, "Invalid or expired code. Request a new code if needed.")
+    return consumed
+
+
+class ResetPassword(Address):
+    code: str = Field(pattern=r"^[0-9]{6}$")
+    password: str = Field(min_length=8, max_length=100)
+
+
+@router.post("/password-reset/send", status_code=202)
+async def request_reset(payload: Address, request: Request, background: BackgroundTasks, db=Depends(get_db)):
+    await issue_code(payload.email.lower(), request, db, reset_tasks=background)
+    return {"message": "If this account uses a password, check your email for a reset code."}
+
+
+@router.post("/password-reset")
+async def reset_password(payload: ResetPassword, db=Depends(get_db)):
+    email = payload.email.lower()
+    proof = await consume_code(db, digest("reset:" + email), payload.code)
+    version = proof["version"]
+    match = {"_id": proof["uid"], "email": email, "is_active": {"$ne": 0},
+             "token_version": version if version else {"$in": [None, 0]}}
+    result = await db.users.update_one(match, {
+        "$set": {"password_hash": await asyncio.to_thread(hash_password, payload.password)},
+        "$inc": {"token_version": 1},
+    })
+    if not result.matched_count:
+        raise HTTPException(409, "Account changed. Request another code.")
+    return {"changed": True}
 
 
 @router.post("/register", status_code=201)
 async def register(payload: RegisterRequest, db=Depends(get_db), background: BackgroundTasks = None):
     """Consume a registration code once, then create or verify a commuter."""
-    if not options()["otp"]:
-        raise HTTPException(503, "Email codes are unavailable.")
     email = payload.email.lower()
-    key = digest("register:" + email)
-    active = {"_id": key, "tries": {"$lt": 5}, "expires": {"$gt": datetime.now(timezone.utc)}}
-    consumed = await db.commuter_codes.find_one_and_delete({**active, "tag": digest(key + payload.code)})
-    if not consumed:
-        await db.commuter_codes.update_one(active, {"$inc": {"tries": 1}})
-        raise HTTPException(401, "Invalid or expired code. Request a new code if needed.")
+    await consume_code(db, digest("register:" + email), payload.code)
     now = datetime.now(timezone.utc)
     existing = await db.users.find_one({"email": email})
     if existing:

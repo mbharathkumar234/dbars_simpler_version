@@ -16,7 +16,7 @@
   "landing": {
     "eyebrow": "बेंगलुरु मार्ग बुद्धिमत्ता",
     "title_1": "DBARS",
-    "title_2": "Demand Based Bus Allocation & Routing System",
+    "title_2": "Demand Based Bus Allocation and Routing System",
     "subtitle": "अपना वर्तमान स्टॉप और गंतव्य दर्ज करें। हमारा हाइब्रिड ML इंजन बसों को रैंक करता है।",
     "cta_predict": "अपनी बस खोजें",
     "cta_vote": "मार्गों के लिए वोट करें",
@@ -41,9 +41,11 @@
     "step3_desc": "अपनी बस को वास्तविक समय में ट्रैक करें।"
   },
   "auth": {
+    "vote_prompt": "अपना गंतव्य बताएं ताकि हम BMTC को मांग की जानकारी दे सकें। साइन इन या पंजीकरण करें और अपने बस स्टॉप से 50 मीटर के भीतर वोट दें।",
+    "survey": "स्वतंत्र यात्री सर्वेक्षण। मतदान वैकल्पिक है।",
     "login_title": "वापस स्वागत है",
-    "login_subtitle": "अपने DBARS खाते में साइन इन करें",
-    "register_title": "DBARS में शामिल हों",
+    "login_subtitle": "अपने खाते में साइन इन करें",
+    "register_title": "खाता बनाएं",
     "register_subtitle": "वोट करने और मार्गों की भविष्यवाणी करने के लिए अपना मुफ्त खाता बनाएं",
     "email": "ईमेल पता",
     "password": "पासवर्ड",

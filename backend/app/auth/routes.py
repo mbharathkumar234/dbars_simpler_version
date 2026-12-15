@@ -120,13 +120,15 @@ def session_for(user: dict, background: BackgroundTasks | None, method: str) -> 
     if background is not None:
         background.add_task(record, str(user["_id"]), user.get("role", "commuter"), method, datetime.now(timezone.utc))
     user_id_str = str(user["_id"])
+    token_version = int(user.get("token_version", 0))
     access_token = create_access_token(
         user_id=user_id_str,
         email=user["email"],
         role=user.get("role", "commuter"),
         name=user.get("name", ""),
+        token_version=token_version,
     )
-    refresh_token = create_refresh_token(user_id=user_id_str)
+    refresh_token = create_refresh_token(user_id=user_id_str, token_version=token_version)
 
     return {
         "access_token": access_token,
@@ -222,24 +224,31 @@ async def refresh_token(payload: RefreshTokenRequest) -> dict[str, Any]:
         user = await db.users.find_one({"_id": oid})
         if not user:
             raise HTTPException(status_code=404, detail="User not found.")
+        if not user.get("is_active", 1):
+            raise HTTPException(status_code=403, detail="User account is inactive.")
+        current_version = int(user.get("token_version", 0))
+        if int(token_payload.get("ver", 0)) != current_version:
+            raise HTTPException(status_code=401, detail="Session has been revoked.")
 
         new_access_token = create_access_token(
             user_id=str(user["_id"]),
             email=user["email"],
             role=user.get("role", "commuter"),
             name=user.get("name", ""),
+            token_version=current_version,
+        )
+        new_refresh_token = create_refresh_token(
+            user_id=str(user["_id"]),
+            token_version=current_version,
         )
         return {
             "access_token": new_access_token,
+            "refresh_token": new_refresh_token,
             "token_type": "bearer",
             "user": _format_user(user),
         }
 
-    # If DB is down, issue token using claims
-    new_access_token = create_access_token(
-        user_id=user_id,
-        email=token_payload.get("email", ""),
-        role=token_payload.get("role", "commuter"),
-        name=token_payload.get("name", ""),
+    raise HTTPException(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        detail="Database unavailable.",
     )
-    return {"access_token": new_access_token, "token_type": "bearer"}

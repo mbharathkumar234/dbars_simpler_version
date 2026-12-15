@@ -16,7 +16,7 @@
   "landing": {
     "eyebrow": "Bengaluru Route Intelligence",
     "title_1": "DBARS",
-    "title_2": "Demand Based Bus Allocation & Routing System",
+    "title_2": "Demand Based Bus Allocation and Routing System",
     "subtitle": "Type in your stop and where you want to go. Our smart engine digs through routes, schedules, and live commuter votes to find you the best bus in milliseconds.",
     "cta_predict": "Find Your Bus",
     "cta_vote": "Vote for Route",
@@ -41,9 +41,11 @@
     "step3_desc": "Track your bus in real time, see ETA, and board with confidence."
   },
   "auth": {
+    "vote_prompt": "Tell us where you travel so we can report demand to BMTC. Sign in or register, then vote within 50 metres of your boarding stop.",
+    "survey": "Independent commuter survey. Voting is optional.",
     "login_title": "Welcome Back",
-    "login_subtitle": "Sign in to your DBARS account",
-    "register_title": "Join DBARS",
+    "login_subtitle": "Sign in to your account",
+    "register_title": "Create your account",
     "register_subtitle": "Create your free account to vote and save your commute",
     "email": "Email address",
     "password": "Password",

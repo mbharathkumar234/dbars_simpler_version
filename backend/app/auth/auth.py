@@ -143,18 +143,24 @@ def decode_token(token: str, secret: str | None = None) -> dict[str, Any]:
         ) from exc
  
  
-def create_access_token(user_id: str | int, email: str, role: str, name: str) -> str:
+def create_access_token(
+    user_id: str | int, email: str, role: str, name: str, token_version: int = 0
+) -> str:
     return create_token({
         "sub": str(user_id),
         "email": email,
         "role": role,
         "name": name,
+        "ver": token_version,
         "type": TOKEN_TYPE_ACCESS,
     })
 
 
-def create_refresh_token(user_id: str | int) -> str:
-    return create_token({"sub": str(user_id), "type": TOKEN_TYPE_REFRESH}, REFRESH_TOKEN_EXPIRE_SECONDS)
+def create_refresh_token(user_id: str | int, token_version: int = 0) -> str:
+    return create_token(
+        {"sub": str(user_id), "ver": token_version, "type": TOKEN_TYPE_REFRESH},
+        REFRESH_TOKEN_EXPIRE_SECONDS,
+    )
  
  
 # ── FastAPI dependencies ──
@@ -176,9 +182,20 @@ async def get_current_user(request: Request) -> dict[str, Any]:
             detail="This token cannot be used for access.",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    return payload
- 
- 
+    # Access and refresh tokens issued before a password reset are invalid.
+    from bson import ObjectId
+    from app.db.database import get_db
+    uid = payload.get("sub")
+    if not uid or not ObjectId.is_valid(uid):
+        raise HTTPException(401, "Invalid account.")
+    async for db in get_db():
+        account = await db.users.find_one({"_id": ObjectId(uid)}, {"token_version": 1, "is_active": 1})
+        if not account or not account.get("is_active", 1) or account.get("token_version", 0) != payload.get("ver", 0):
+            raise HTTPException(401, "Session expired. Sign in again.")
+        return payload
+    raise HTTPException(503, "Account service unavailable.")
+
+
 def require_role(*roles: UserRole):
     """Dependency that checks the user has one of the specified roles."""
     async def role_checker(user: dict = Depends(get_current_user)) -> dict:

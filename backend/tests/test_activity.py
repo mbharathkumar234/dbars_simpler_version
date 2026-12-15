@@ -26,14 +26,21 @@ def test_ist_days_distinct_users_and_ordering():
     assert activity.summarize(["2026-12-12", "2026-12-13"], rows[:1], votes)["converted"] == 0
 
 
-def test_activity_is_admin_only():
+def test_activity_is_admin_only(monkeypatch):
+    db = AsyncMock()
+    db.users.find_one.return_value = {"is_active": 1, "token_version": 0}
+    async def fixture():
+        yield db
+    monkeypatch.setattr("app.db.database.get_db", fixture)
     app = FastAPI()
     app.include_router(activity.router)
     client = TestClient(app)
     assert client.get("/admin/activity").status_code == 401
     for role in ["commuter", "depot_manager"]:
-        token = create_access_token("123", "test@example.org", role, "Test")
+        token = create_access_token(str(ObjectId()), "test@example.org", role, "Test")
         assert client.get("/admin/activity", headers={"Authorization": "Bearer " + token}).status_code == 403
+    db.users.find_one.return_value = {"is_active": 1, "token_version": 1}
+    assert client.get("/admin/activity", headers={"Authorization": "Bearer " + token}).status_code == 401
 
 
 @pytest.mark.asyncio

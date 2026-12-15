@@ -10,6 +10,37 @@ from pydantic import ValidationError
 pytestmark = pytest.mark.asyncio
 
 
+async def test_recovery_bound_to_account_version_and_not_registration(monkeypatch):
+    monkeypatch.setenv("BREVO_API_KEY", "test")
+    monkeypatch.setenv("BREVO_SENDER_EMAIL", "test@example.org")
+    db = AsyncMock()
+    uid = ObjectId()
+    db.commuter_codes.find_one_and_delete.side_effect = [{"uid": uid, "version": 3}, None]
+    payload = c.ResetPassword(email="test@example.org", password="new-passphrase", code="012345")
+    assert await c.reset_password(payload, db) == {"changed": True}
+    query = db.commuter_codes.find_one_and_delete.call_args.args[0]
+    assert query["_id"] == c.digest("reset:" + payload.email)
+    assert query["tag"] != c.digest(c.digest("register:" + payload.email) + payload.code)
+    assert query["tries"] == {"$lt": 5} and "$gt" in query["expires"]
+    match, change = db.users.update_one.call_args.args
+    assert match["_id"] == uid and match["token_version"] == 3
+    assert change["$inc"] == {"token_version": 1}
+    assert c.verify_password(payload.password, change["$set"]["password_hash"])
+    with pytest.raises(HTTPException) as exc:
+        await c.reset_password(payload, db)
+    assert exc.value.status_code == 401
+    db.users.update_one.assert_awaited_once()
+
+
+@pytest.mark.parametrize("account", [None, {"role": "commuter"}, {"role": "commuter", "password_hash": "old"}])
+async def test_recovery_does_not_create_or_upgrade_accounts(account):
+    db = AsyncMock()
+    db.users.find_one.return_value = account
+    await c.send_recovery(db, "test@example.org", "key", "day", None)
+    db.commuter_codes.replace_one.assert_not_awaited()
+    db.users.update_one.assert_not_awaited()
+
+
 @pytest.mark.parametrize("role,active", [("admin", 1), ("depot_manager", 1), ("commuter", 0)])
 async def test_staff_and_inactive_accounts_blocked(role, active):
     db = AsyncMock()

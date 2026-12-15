@@ -2,7 +2,7 @@ import CommuterLogin from "../components/CommuterLogin";
 import { FormEvent, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { motion } from "framer-motion";
-import { BusFront, Loader2, LogIn } from "lucide-react";
+import { Vote, Loader2, LogIn } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
 import { useLanguage } from "../contexts/LanguageContext";
 import toast from "react-hot-toast";
@@ -31,28 +31,30 @@ export default function Login() {
   return (
     <div className="auth-page">
       <motion.div
-        className="auth-card"
+        className="auth-card vote-entry"
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.4 }}
       >
         <div className="auth-header">
-          <div className="brand-icon" style={{ margin: '0 auto' }}><BusFront size={24} /></div>
-          <h1>{t("auth.login_title")}</h1>
-          <p>{t("auth.login_subtitle")}</p>
+          <div className="brand-icon" style={{ margin: '0 auto' }}><Vote size={24} /></div>
+          <h1>{t("nav.vote")}</h1>
+          <p>{t("auth.vote_prompt")}</p>
         </div>
-
-        {state?.vote && <p>Sign in to vote. We’ll check your boarding stop before you submit.</p>}
-        <Link to="/predict" className="secondary-button">{t("nav.predict")} · No login needed</Link>
+        <nav className="entry-tabs">
+          <span aria-current="page">{t("auth.login_btn")}</span>
+          <Link state={state} to="/register">{t("nav.register")}</Link>
+        </nav>
         <CommuterLogin />
         <form onSubmit={handleSubmit} className="auth-form">
           <div className="form-group">
             <label>{t("auth.email")}</label>
-            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required placeholder="you@example.com" />
+            <input type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required placeholder="you@example.com" />
           </div>
           <div className="form-group">
             <label>{t("auth.password")}</label>
-            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required placeholder="••••••••" />
+            <input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required placeholder="••••••••" />
+            <Link className="text-accent" state={state} to="/forgot-password">{t("auth.forgot")}</Link>
           </div>
 
           <button type="submit" className="primary-button" disabled={loading}>
@@ -61,9 +63,7 @@ export default function Login() {
           </button>
         </form>
 
-        <div className="auth-footer">
-          <p>{t("auth.no_account")} <Link state={state} to="/register" className="text-accent">{t("nav.register")}</Link></p>
-        </div>
+        <small className="text-muted">{t("auth.survey")}</small>
 
       </motion.div>
     </div>

@@ -5,7 +5,7 @@ import { AuthProvider, useAuth } from "./contexts/AuthContext";
 import { LanguageProvider } from "./contexts/LanguageContext";
 
 // Pages
-import Landing from "./pages/Landing";
+import ResetPassword from "./pages/ResetPassword";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
 const CommuterDashboard = lazy(() => import("./pages/CommuterDashboard"));
@@ -49,7 +49,8 @@ function AppRoutes() {
       <main className="page-container">
         <Suspense fallback={<p role="status">Loading…</p>}>
         <Routes>
-          <Route path="/" element={isAuthenticated ? <Navigate to="/dashboard" /> : <Landing />} />
+          <Route path="/" element={<Navigate replace to={isAuthenticated ? "/dashboard" : "/vote"} />} />
+          <Route path="/forgot-password" element={isAuthenticated ? <Navigate replace to="/dashboard" /> : <ResetPassword />} />
           <Route path="/login" element={isAuthenticated ? <Navigate replace to={afterLogin} state={state} /> : <Login />} />
           <Route path="/register" element={isAuthenticated ? <Navigate replace to={afterLogin} state={state} /> : <Register />} />
           {/* Public: a trusted contact viewing a shared trip may not have
@@ -60,7 +61,7 @@ function AppRoutes() {
           {/* Commuter routes - basic stuff */}
           <Route path="/dashboard" element={<ProtectedRoute><DashboardRouter /></ProtectedRoute>} />
           <Route path="/requests" element={<ProtectedRoute roles={["commuter"]}><VotePage key="history" historyOnly /></ProtectedRoute>} />
-          <Route path="/vote" element={<ProtectedRoute><VotePage /></ProtectedRoute>} />
+          <Route path="/vote" element={<ProtectedRoute roles={["commuter"]}><VotePage /></ProtectedRoute>} />
           <Route path="/predict" element={<PredictPage />} />
 
           {/* Back-office admin views — admin only */}
