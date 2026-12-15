@@ -3,7 +3,7 @@ WORKDIR /catalogue
 COPY backend/app/ml/data_loader.py backend/app/ml/text.py backend/app/ml/distance.py backend/app/ml/route_geometry.py backend/app/ml/
 COPY dataset/routes_cleaned.csv dataset/stops_cleaned.csv dataset/
 COPY deployment/build_search.py deployment/
-RUN python deployment/build_search.py
+RUN python deployment/build_search.py --backend
 
 FROM node:22-alpine AS frontend
 WORKDIR /build
@@ -19,9 +19,12 @@ RUN npm run bundle
 FROM python:3.12-slim
 WORKDIR /srv
 COPY backend/requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt && useradd --create-home dbars
+# Offline research, test and document tools are not imported by the API.
+RUN grep -Ev '^(numpy|scipy|scikit-learn|python-docx|pytest)' requirements.txt > runtime.txt && pip install --no-cache-dir -r runtime.txt && useradd --create-home dbars
 COPY backend/app backend/app
 COPY dataset dataset
+COPY --from=search /catalogue/routes.jsonl /srv/routes.jsonl
+ENV DATASET_PATH=/srv/routes.jsonl
 COPY deployment/site.py deployment/site.py
 COPY --from=frontend /build/dist frontend/dist
 RUN mkdir -p /srv/backend/artifacts && chown dbars:dbars /srv/backend/artifacts

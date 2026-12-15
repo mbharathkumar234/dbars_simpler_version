@@ -350,3 +350,7 @@ JWT_SECRET_KEY=your-secure-jwt-secret
 [Find Bus](https://dbars-bengaluru.onrender.com/predict) runs on Render Static. Build from the repository root with `cd frontend && npm ci --no-audit --no-fund && VITE_API_URL=https://dbars-commuter.onrender.com/dbars-api npm run build`. Publish `frontend/dist` and rewrite `/*` to `/index.html`. Keep the original service for API calls and existing links. Both sites use the same accounts, with separate browser sessions.
 
 Guests can search the bundled stop catalogue and timetable while the API wakes. The service worker caches public search assets and an offline shell. Full route details, login, favourites and votes require a connection. A guest choosing Vote for Route returns to voting after authentication with the destination prefilled. GPS still determines the boarding stop. If the frontend hostname changes, update API CORS and Google JavaScript origins together.
+
+### Free backend startup
+
+The Docker build exports validated timetable rows to JSON Lines alongside the phone catalogue. The API loads those rows and checks MongoDB indexes concurrently before serving requests. Local development still reads CSV. TF-IDF fitting is only required for offline evaluation. The free host can still sleep. The frontend shares a pending sign-in options request and keeps private requests out of the service worker cache.

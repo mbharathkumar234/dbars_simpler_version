@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "../contexts/AuthContext";
-import { apiFetch } from "../lib/apiClient";
+import { apiFetch, loginOptions } from "../lib/apiClient";
 
 type GoogleButton = {
   initialize(options: { client_id: string; callback: (data: { credential: string }) => void }): void;
@@ -31,7 +31,7 @@ export default function CommuterLogin() {
 
   useEffect(() => {
     const timer = window.setTimeout(() => setWaiting(true), 3000);
-    apiFetch("/auth/commuter/options").then(r => r.ok && r.json()).then(data => {
+    loginOptions().then(data => {
       if (data?.google) setClientId(data.google);
     }).catch(() => {}).finally(() => {
       clearTimeout(timer);

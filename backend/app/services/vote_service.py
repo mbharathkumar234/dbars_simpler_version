@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -25,38 +26,27 @@ class VoteFraudDetector:
             twenty_four_hours_ago = now - timedelta(hours=24)
             one_hour_ago = now - timedelta(hours=1)
 
-            # Rule 1: check if someone is just mashing the vote button on the exact same route
-            recent_same_route_count = await db.votes.count_documents({
-                "user_id": user_id,
-                "current_stop": current_stop,
-                "destination": destination,
-                "created_at": {"$gte": twenty_four_hours_ago}
-            })
-            if recent_same_route_count >= 10:
-                return True, "Excessive repeat voting for same route (>10 in 24h)"
-
-            # Rule 2: check if their total vote velocity is crazy high
-            recent_total_count = await db.votes.count_documents({
-                "user_id": user_id,
-                "created_at": {"$gte": one_hour_ago}
-            })
-            if recent_total_count >= 30:
-                return True, "Vote rate exceeds threshold (>30 votes/hour)"
-
-            # Rule 3: block IPs that are spraying votes across accounts
+            # Each count only needs to reach its existing rejection threshold.
+            hourly = {"user_id": user_id, "created_at": {"$gte": one_hour_ago}}
+            checks = [
+                db.votes.count_documents({
+                    "user_id": user_id, "current_stop": current_stop, "destination": destination,
+                    "created_at": {"$gte": twenty_four_hours_ago},
+                }, limit=10),
+                db.votes.count_documents(hourly, limit=30),
+                db.votes.distinct("destination", hourly),
+            ]
             if ip:
-                ip_count = await db.votes.count_documents({
-                    "ip_address": ip,
-                    "created_at": {"$gte": one_hour_ago}
-                })
-                if ip_count >= 50:
-                    return True, f"IP {ip} is sending way too many votes (>50/hour)"
-
-            # Rule 4: block users who are voting for a ton of completely different destinations (likely bots scraping)
-            destinations = await db.votes.distinct("destination", {
-                "user_id": user_id,
-                "created_at": {"$gte": one_hour_ago}
-            })
+                checks.append(db.votes.count_documents({
+                    "ip_address": ip, "created_at": {"$gte": one_hour_ago},
+                }, limit=50))
+            same_route, total, destinations, *ip_counts = await asyncio.gather(*checks)
+            if same_route >= 10:
+                return True, "Excessive repeat voting for same route (>10 in 24h)"
+            if total >= 30:
+                return True, "Vote rate exceeds threshold (>30 votes/hour)"
+            if ip_counts and ip_counts[0] >= 50:
+                return True, f"IP {ip} is sending way too many votes (>50/hour)"
             if len(destinations) >= 15:
                 return True, "Destination spray detected (>15 unique destinations/hour)"
 

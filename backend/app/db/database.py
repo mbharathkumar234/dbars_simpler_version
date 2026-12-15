@@ -7,6 +7,7 @@ from typing import AsyncGenerator
 
 from fastapi import HTTPException, status
 from motor.motor_asyncio import AsyncIOMotorClient
+from pymongo import IndexModel
 from pymongo.errors import PyMongoError
 
 logger = logging.getLogger("bmtc.db")
@@ -65,41 +66,43 @@ async def init_db() -> None:
         try:
             await db.command("ping")
             stage = "create indexes"
-            await db.users.create_index("email", unique=True)
-            await db.votes.create_index([("current_stop", 1), ("destination", 1)])
-            await db.votes.create_index([("created_at", -1)])
-            await db.votes.create_index("user_id")
-            await db.votes.create_index(
-                [("user_id", 1), ("boarding_key", 1), ("service_day", 1)],
-                unique=True, partialFilterExpression={"accepted": True},
+            # Group related indexes into one command per collection. Complete
+            # the two uniqueness constraints before serving any requests.
+            await asyncio.gather(
+                db.users.create_index("email", unique=True),
+                db.votes.create_indexes([
+                    IndexModel([("current_stop", 1), ("destination", 1)]),
+                    IndexModel([("created_at", -1)]),
+                    IndexModel("user_id"),
+                    IndexModel([("user_id", 1), ("boarding_key", 1), ("service_day", 1)],
+                               unique=True, partialFilterExpression={"accepted": True}),
+                ]),
             )
-            await db.predictions.create_index("user_id")
-            await db.favorites.create_index(
-                [("user_id", 1), ("current_stop", 1), ("destination", 1)], unique=True
+            await asyncio.gather(
+                db.predictions.create_index("user_id"),
+                db.favorites.create_index([("user_id", 1), ("current_stop", 1), ("destination", 1)], unique=True),
+                db.notifications.create_index([("user_id", 1), ("is_read", 1)]),
+                db.bus_positions.create_index("bus_number"),
+                db.crowd_reports.create_indexes([
+                    IndexModel([("route_number", 1), ("created_at", -1)]),
+                    IndexModel([("user_id", 1), ("route_number", 1), ("created_at", -1)]),
+                ]),
+                db.service_alerts.create_indexes([
+                    IndexModel([("status", 1), ("created_at", -1)]),
+                    IndexModel("affected_routes"), IndexModel("affected_stops"),
+                ]),
+                db.trip_shares.create_indexes([
+                    IndexModel("code", unique=True), IndexModel("expires_at", expireAfterSeconds=0),
+                ]),
+                db.usage_events.create_indexes([
+                    IndexModel([("event_type", 1), ("created_at", -1)]),
+                    IndexModel("created_at", expireAfterSeconds=90 * 24 * 60 * 60),
+                ]),
+                db.audit_events.create_indexes([
+                    IndexModel([("created_at", -1)]),
+                    IndexModel([("action", 1), ("created_at", -1)]),
+                ]),
             )
-            await db.notifications.create_index([("user_id", 1), ("is_read", 1)])
-            await db.bus_positions.create_index("bus_number")
-            await db.crowd_reports.create_index([("route_number", 1), ("created_at", -1)])
-            await db.crowd_reports.create_index([("user_id", 1), ("route_number", 1), ("created_at", -1)])
-            await db.service_alerts.create_index([("status", 1), ("created_at", -1)])
-            await db.service_alerts.create_index("affected_routes")
-            await db.service_alerts.create_index("affected_stops")
-            await db.trip_shares.create_index("code", unique=True)
-            # TTL index: MongoDB automatically deletes documents once
-            # expires_at is in the past, so an expired share doesn't just
-            # stop being returned by get_shared_trip -- it's actually gone.
-            await db.trip_shares.create_index("expires_at", expireAfterSeconds=0)
-            await db.usage_events.create_index([("event_type", 1), ("created_at", -1)])
-            # Raw event rows aren't kept indefinitely -- 90 days is enough
-            # for a pilot period plus review time, consistent with the
-            # retention principles set out in Phase 1's data governance
-            # document (notifications: 90 days there too).
-            await db.usage_events.create_index("created_at", expireAfterSeconds=90 * 24 * 60 * 60)
-            # Audit entries are NOT given a TTL, unlike usage_events above.
-            # These record who moved money; a retention window on them would
-            # be a retention window on accountability.
-            await db.audit_events.create_index([("created_at", -1)])
-            await db.audit_events.create_index([("action", 1), ("created_at", -1)])
         except PyMongoError as exc:
             _unavailable = True
             message = str((getattr(exc, "details", None) or {}).get("errmsg", "")).lower()

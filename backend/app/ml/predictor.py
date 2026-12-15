@@ -122,8 +122,6 @@ class BMTCBusPredictor:
 
         started = time.perf_counter()
         self.routes = load_routes(self.dataset_path)
-        documents = [route.document for route in self.routes]
-        self.tfidf.fit(documents)
         self.profile = dataset_profile(self.routes)
         self.stop_names = sorted({stop for route in self.routes for stop in route.stops})
         self.destination_names = sorted({route.destination for route in self.routes if route.destination})
@@ -2173,6 +2171,8 @@ class BMTCBusPredictor:
         }
 
     def _evaluate_models(self) -> dict:
+        # Live transfer search never uses the offline comparison model.
+        self.tfidf.fit([route.document for route in self.routes])
         random.seed(42)
         evaluable = [route for route in self.routes if len(route.stops) >= 4]
         raw_samples = []

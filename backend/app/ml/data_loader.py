@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import ast
 import csv
+import json
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -86,6 +87,11 @@ def load_routes(csv_path: str | Path) -> list[RouteRecord]:
     path = Path(csv_path)
     if not path.exists():
         raise FileNotFoundError(f"Dataset not found: {path}")
+
+    # Docker builds these records with the same CSV parser and normalization.
+    if path.suffix == ".jsonl":
+        with path.open(encoding="utf8") as rows:
+            return [RouteRecord(**json.loads(row)) for row in rows]
 
     routes: list[RouteRecord] = []
     seen: set[tuple[str, int, str, tuple[str, ...]]] = set()

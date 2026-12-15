@@ -16,6 +16,14 @@ from app.ml.route_geometry import resolve_stop_sequence
 from app.ml.text import ALIASES, normalize_text
 
 routes = load_routes(root / "dataset/routes_cleaned.csv")
+if "--backend" in sys.argv:
+    # Exclude derived fields that RouteRecord.__post_init__ recreates.
+    from dataclasses import fields
+    keys = [f.name for f in fields(routes[0]) if f.name not in {"stop_positions", "is_self_loop", "search_text"}]
+    with (root / "routes.jsonl").open("w", encoding="utf8") as out:
+        for route in routes:
+            print(json.dumps({k: getattr(route, k) for k in keys}, separators=(",", ":")), file=out)
+
 counts = Counter(stop for route in routes for stop in set(route.stops))
 names = sorted(counts, key=lambda name: (-counts[name], name))
 indices = {name: i for i, name in enumerate(names)}

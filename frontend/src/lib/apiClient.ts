@@ -27,3 +27,15 @@ export async function apiFetch(path: string, init?: RequestInit): Promise<Respon
   }
   return response;
 }
+
+// Share the initial wake-up with sign-in if the user arrives while it is pending.
+let pendingOptions: Promise<{ google?: string; otp: boolean }> | undefined;
+
+export function loginOptions() {
+  return pendingOptions ??= apiFetch("/auth/commuter/options")
+    .then(response => {
+      if (!response.ok) throw new Error("Sign-in service unavailable");
+      return response.json();
+    })
+    .finally(() => { pendingOptions = undefined; });
+}

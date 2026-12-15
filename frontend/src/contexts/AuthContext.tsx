@@ -57,20 +57,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [token, setToken] = useState<string | null>(() => localStorage.getItem("bmtc-token"));
   const [loading, setLoading] = useState(true);
 
-  // On mount / token change, fetch user profile
+  // Restore a saved session once. Sign-in already returns the current user.
   useEffect(() => {
-    if (!token) {
+    if (!token || user) {
       setLoading(false);
       return;
     }
+    let current = true;
     fetchMe(token)
-      .then((u) => setUser(u))
-      .catch(() => {
-        localStorage.removeItem("bmtc-token");
-        setToken(null);
+      .then(profile => {
+        if (!current) return;
+        if (profile) setUser(profile);
+        else {
+          localStorage.removeItem("bmtc-token");
+          localStorage.removeItem("bmtc-refresh");
+          setToken(null);
+        }
       })
-      .finally(() => setLoading(false));
-  }, [token]);
+      .catch(() => { /* A temporary outage should not erase a saved session. */ })
+      .finally(() => { if (current) setLoading(false); });
+    return () => { current = false; };
+  }, [token, user]);
 
   useEffect(() => {
     if (!token || !user) return;
@@ -154,11 +161,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 }
 
-async function fetchMe(token: string): Promise<User> {
+async function fetchMe(token: string): Promise<User | null> {
   const res = await apiFetch(`/auth/me`, {
     headers: { Authorization: `Bearer ${token}` },
   });
-  if (!res.ok) throw new Error("Not authenticated");
+  if (res.status === 401 || res.status === 403) return null;
+  if (!res.ok) throw new Error("Account service unavailable");
   const data = await res.json();
   return data.user || data;
 }
