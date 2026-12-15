@@ -1903,3 +1903,19 @@ body:has(dialog[open]) .commuter-tabs { visibility:hidden; }
   background:var(--panel); color:var(--text); border:1px solid var(--line-strong); border-radius:12px;
 }
 .travel-time small { display:block; color:var(--muted); margin-top:.45rem; }
+
+.install-guide {
+  margin: auto;
+  width: min(24rem, 92vw);
+  padding: 1.5rem;
+  background: white;
+  color: #102139;
+  border: 0;
+  border-radius: 1.25rem;
+  line-height: 1.5;
+}
+.dark .install-guide { background: #142134; color: white; }
+.install-guide::backdrop { background: rgb(4 18 36 / 58%); }
+.install-guide img { border-radius: .85rem; }
+.install-guide h2, .install-guide p { margin: .75rem 0; }
+.install-guide button { width: 100%; min-height: 46px; margin-top: .5rem; }

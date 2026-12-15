@@ -7,21 +7,25 @@ unreachable -- unlike the vote-driven panels beside it, which honestly report
 themselves unavailable. A demo that dies on a connectivity problem is a demo
 you do not recover from.
 
-The full computation takes ~15s, far too long for a request, so it is computed
-once on first use and cached. It is pure a function of files on disk, so there
-is nothing to invalidate.
+Render builds the plan and per-depot inputs alongside the timetable. Local
+servers without a snapshot compute the plan once on first use.
 """
 
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
+import os
+from dataclasses import asdict
+from pathlib import Path
 import time
 from typing import Any
 
 from app.core.config import settings
 from app.ml.blocking import (
     BlockingEngine,
+    Depot,
     BlockingParameters,
     RouteBlocking,
     ScenarioChange,
@@ -29,7 +33,8 @@ from app.ml.blocking import (
     format_clock,
     load_depots,
 )
-from app.ml.data_loader import load_routes
+from app.ml.text import normalize_text
+from app.ml.data_loader import RouteRecord, load_routes
 from app.ml.distance import GoogleMapsDistanceService
 
 logger = logging.getLogger(__name__)
@@ -177,14 +182,15 @@ def _depot_metrics(
     engine: BlockingEngine, routes: list, parameters: BlockingParameters, depot
 ) -> dict[str, Any]:
     """Block one depot's routes and report what an operations manager asks for."""
-    blocks = engine.block_interlined(routes)
+    scheduled = engine.all_trips(routes)
+    blocks = engine.chain_blocks(scheduled)
     engine.apply_dead_km(blocks, depot)
     trips = sum(len(block.trips) for block in blocks)
     spans = sorted((b.end_minute - b.start_minute) for b in blocks if b.trips)
     return {
         "trips": trips,
         "buses": len(blocks),
-        "buses_floor": engine.concurrency_lower_bound(engine.all_trips(routes)),
+        "buses_floor": engine.concurrency_lower_bound(scheduled),
         "revenue_km": round(sum(block.revenue_km for block in blocks), 1),
         "dead_km": round(sum(block.dead_km for block in blocks), 1),
         "idle_bus_hours": round(sum(block.idle_minutes for block in blocks) / 60, 1),
@@ -204,6 +210,7 @@ def run_scenario(
     change: ScenarioChange,
     parameters: BlockingParameters,
     dead_km_is_stated: bool = False,
+    baseline: dict | None = None,
 ) -> dict[str, Any]:
     """Re-block one depot with and without a timetable change.
 
@@ -212,7 +219,7 @@ def run_scenario(
     depot, and re-blocking all 44 depots would take ~17s per question, which is
     not a console anyone will use interactively.
     """
-    before = _depot_metrics(engine, depot_routes, parameters, depot)
+    before = baseline.copy() if baseline else _depot_metrics(engine, depot_routes, parameters, depot)
     changed_routes, summary = apply_scenario(depot_routes, change)
     if not summary["route_directions_changed"]:
         raise LookupError(change.route_number)
@@ -298,20 +305,75 @@ def run_scenario(
     }
 
 
+def build_snapshot(folder: Path) -> None:
+    """Bundle only public timetable data. Docker rebuilds it with the code and dataset."""
+    folder.mkdir(exist_ok=True)
+    (folder / "plan.json").write_text(json.dumps(compute_plan()), encoding="utf8")
+    context = _build_context()
+    engine = context["engine"]
+    index = {}
+    for number, (key, routes) in enumerate(context["routes_by_depot"].items()):
+        depot = context["depot_by_key"].get(key)
+        baseline = _depot_metrics(engine, routes, context["parameters"], depot)
+        terminals = {normalize_text(stop) for r in routes if r.stops for stop in (r.stops[0], r.stops[-1])}
+        data = {
+            "points": {stop: engine._stop_point(stop) for stop in terminals},
+            "neighbours": engine._terminal_neighbours(engine.all_trips(routes)),
+            "depot": asdict(depot) if depot else None,
+            "stated": key in context["depots_with_stated_routes"],
+            "baseline": baseline,
+            "routes": [],
+        }
+        for route in routes:
+            index[route.route_number] = number
+            fields = asdict(route)
+            for derived in ("stop_positions", "search_text", "is_self_loop"):
+                fields.pop(derived)
+            data["routes"].append([fields, engine.route_length_km(route)])
+        (folder / f"{number}.json").write_text(json.dumps(data), encoding="utf8")
+    (folder / "index.json").write_text(json.dumps(index), encoding="utf8")
+
+
+def _snapshot_scenario(path: Path, change: ScenarioChange) -> dict:
+    data = json.loads(path.read_text(encoding="utf8"))
+    routes = [RouteRecord(**fields) for fields, _ in data["routes"]]
+    depot = Depot(**data["depot"]) if data["depot"] else None
+    distance = GoogleMapsDistanceService(
+        settings.artifact_dir / "google_distance_cache.json", api_key="",
+        max_remote_lookups=0,
+    )
+    engine = BlockingEngine(routes, [], distance)
+    # A changed terminal set misses this key and recomputes from the bundled points.
+    engine._point_cache.update(data["points"])
+    neighbours = data["neighbours"]
+    engine._neighbour_cache[tuple(sorted(neighbours))] = neighbours
+    for route, (_, length) in zip(routes, data["routes"]):
+        engine._geometry_cache[route.route_number, route.direction_id] = length
+    return run_scenario(engine, routes, depot, change, engine.parameters, data["stated"], data["baseline"])
+
+
 class BlockingPlanService:
     def __init__(self) -> None:
+        snapshot = os.getenv("DBARS_PLAN_DIR")
+        self._folder = Path(snapshot) if snapshot else None
+        if self._folder:
+            index = json.loads((self._folder / "index.json").read_text(encoding="utf8"))
+            self._names = sorted(index)
+            self._files = {name.casefold(): self._folder / f"{i}.json" for name, i in index.items()}
         self._plan: dict[str, Any] | None = None
         self._context: dict[str, Any] | None = None
         self._lock = asyncio.Lock()
+        self._scenario_lock = asyncio.Lock()
 
     async def get_plan(self) -> dict[str, Any]:
         if self._plan is not None:
             return self._plan
         async with self._lock:
             if self._plan is None:
-                # ~15s of CPU-bound work: off the event loop, or every other
-                # request on the server stalls behind it.
-                self._plan = await asyncio.to_thread(compute_plan)
+                if self._folder:
+                    self._plan = json.loads((self._folder / "plan.json").read_text(encoding="utf8"))
+                else:
+                    self._plan = await asyncio.to_thread(compute_plan)
         return self._plan
 
     async def _get_context(self) -> dict[str, Any]:
@@ -325,6 +387,13 @@ class BlockingPlanService:
         return self._context
 
     async def run_scenario(self, change: ScenarioChange) -> dict[str, Any]:
+        if self._folder:
+            path = self._files.get(change.route_number.strip().casefold())
+            if path is None:
+                raise LookupError(change.route_number)
+            # Keep simultaneous depot requests within the free instance memory budget.
+            async with self._scenario_lock:
+                return await asyncio.to_thread(_snapshot_scenario, path, change)
         context = await self._get_context()
         key = context["depot_by_route"].get(change.route_number.strip().casefold())
         if key is None:
@@ -340,9 +409,8 @@ class BlockingPlanService:
         )
 
     async def known_routes(self, prefix: str = "", limit: int = 20) -> list[str]:
-        context = await self._get_context()
+        names = self._names if self._folder else (await self._get_context())["route_names"]
         needle = prefix.strip().casefold()
-        names = context["route_names"]
         matches = [n for n in names if n.casefold().startswith(needle)] if needle else names
         return matches[:limit]
 

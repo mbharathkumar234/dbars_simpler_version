@@ -1,4 +1,12 @@
 {
+  "install": {
+    "title": "Install DBARS",
+    "benefit": "Keep your timetable one tap away. Voting needs an internet connection.",
+    "action": "Install app",
+    "apple": "Tap Share in Safari, then Add to Home Screen and Add.",
+    "menu": "Open your browser menu and choose Install app or Add to Home screen, if available.",
+    "later": "Remind me next week"
+  },
   "nav": {
     "home": "Home",
     "vote": "Vote for Route",

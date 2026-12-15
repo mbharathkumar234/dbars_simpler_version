@@ -103,6 +103,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     localStorage.setItem("bmtc-refresh", data.refresh_token);
     setToken(data.access_token);
     setUser(data.user);
+    window.dispatchEvent(new Event("dbars:signed-in"));
   };
 
   const login = async (email: string, password: string) => {

@@ -1,4 +1,12 @@
 {
+  "install": {
+    "title": "DBARS ಸ್ಥಾಪಿಸಿ",
+    "benefit": "ಬಸ್ ವೇಳಾಪಟ್ಟಿಯನ್ನು ಸುಲಭವಾಗಿ ನೋಡಿ. ಮತ ನೀಡಲು ಇಂಟರ್ನೆಟ್ ಬೇಕು.",
+    "action": "ಸ್ಥಾಪಿಸಿ",
+    "apple": "Safari ಯಲ್ಲಿ Share, ನಂತರ Add to Home Screen ಮತ್ತು Add ಒತ್ತಿ.",
+    "menu": "ಬ್ರೌಸರ್ ಮೆನುವಿನಲ್ಲಿ ಲಭ್ಯವಿದ್ದರೆ Install app ಅಥವಾ Add to Home screen ಆಯ್ಕೆ ಮಾಡಿ.",
+    "later": "ಮುಂದಿನ ವಾರ ನೆನಪಿಸಿ"
+  },
   "nav": {
     "home": "ಮುಖಪುಟ",
     "vote": "ಮಾರ್ಗಕ್ಕೆ ಮತ ನೀಡಿ",

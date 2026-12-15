@@ -237,3 +237,21 @@ def test_route_typeahead(client):
     assert response.status_code == 200
     routes = response.json()["routes"]
     assert routes and all(r.startswith("375") for r in routes)
+
+
+@pytest.mark.asyncio
+async def test_published_snapshot_matches_scenario(tmp_path, monkeypatch):
+    from app.services import blocking_service as service
+
+    monkeypatch.delenv("DBARS_PLAN_DIR", raising=False)
+    change = ScenarioChange("375-D", ACTION_SET_HEADWAY, 480, 600, headway_minutes=5)
+    expected = await service.BlockingPlanService().run_scenario(change)
+    service.build_snapshot(tmp_path)
+    monkeypatch.setenv("DBARS_PLAN_DIR", str(tmp_path))
+    monkeypatch.setattr(service, "_build_engine", lambda *_: pytest.fail("rebuilt network"))
+    snapshot = service.BlockingPlanService()
+    assert (await snapshot.get_plan())["network"]["trips"] > 0
+    assert "375-D" in await snapshot.known_routes("375-D")
+    assert await snapshot.run_scenario(change) == expected
+    with pytest.raises(LookupError):
+        await snapshot.run_scenario(ScenarioChange("unknown", ACTION_REMOVE_TRIPS, 480, 600))

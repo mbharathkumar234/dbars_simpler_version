@@ -387,3 +387,15 @@ Guests can search the bundled stop catalogue and timetable while the API wakes. 
 ### Free backend startup
 
 The Docker build exports validated timetable rows to JSON Lines alongside the phone catalogue. The API loads those rows and checks MongoDB indexes concurrently before serving requests. Local development still reads CSV. TF-IDF fitting is only required for offline evaluation. The free host can still sleep. The frontend shares a pending sign-in options request and keeps private requests out of the service worker cache.
+
+## Installing DBARS
+
+Open the HTTPS site and sign in or finish registration. Choose Install app if offered, or use the browser menu. On iPhone and iPad, open Safari, tap Share, Add to Home Screen, then Add. Dismissing the guide pauses it for a week on this browser. Installation is optional.
+
+Let the public timetable finish caching before going offline. Launching the app offline provides a link to Find Bus. Account requests, depot data and votes require connectivity. The service worker never queues votes or caches API responses.
+
+## Depot performance and release checks
+
+The Render Docker build creates the blocking plan and one JSON file per depot from the same timetable as the route search. The files include baseline metrics, routes, geometry and terminal neighbours. Each scenario recomputes only the changed depot. Rebuild the image when changing the timetable or calculation parameters. Leave DBARS_PLAN_DIR unset for local development or custom runtime datasets.
+
+Run the production frontend build, then run `python qa/install.py` from the repository root with Playwright Chromium installed. This uses synthetic accounts. The backend scenario tests compare the snapshot with a fresh calculation. The production image uses a separate Alpine build stage so compilers stay out of the runtime.

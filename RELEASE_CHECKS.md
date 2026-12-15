@@ -1,5 +1,11 @@
 # DBARS release checks
 
+## Installable app and depot update
+
+The production runtime now uses Python on Alpine. The previous Debian findings below are historical. The initial Alpine Trivy scan returned zero high or critical findings. Check the current security workflow before each release. Roll back both services to ff882dd if needed. No database migration is involved.
+
+## Prior release
+
 The voting form offers four shortcuts and a native time input in IST. Exact minutes select a voting period locally. The API continues to receive the existing time preference. No vote or schema migration is needed.
 
 - The production frontend built. Chromium, Firefox and WebKit checked five widths from 320 to 768 CSS pixels, preset selection, time boundaries and an intercepted vote. See qa/mobile_ui.py and ui-evidence/time-*.png.

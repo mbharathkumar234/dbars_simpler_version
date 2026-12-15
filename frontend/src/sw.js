@@ -3,7 +3,7 @@ const files = __PUBLIC_FILES__;
 const prefix = "dbars-search-";
 const version = prefix + files.find(file => file.startsWith("assets/index-") && file.endsWith(".js"));
 self.addEventListener("install", event => {
-  event.waitUntil(caches.open(version).then(cache => cache.addAll(["/index.html", ...files])));
+  event.waitUntil(caches.open(version).then(cache => cache.addAll(["/offline.html", "/index.html", "/manifest.webmanifest", "/bus-192.png", "/bus-512.png", ...files])));
 });
 self.addEventListener("activate", event => {
   event.waitUntil(caches.keys().then(keys => Promise.all(
@@ -16,7 +16,7 @@ self.addEventListener("fetch", event => {
   if (req.method !== "GET" || url.origin !== self.location.origin) return;
   if (files.includes(url.pathname.slice(1))) {
     event.respondWith(caches.match(req).then(hit => hit || fetch(req)));
-  } else if (req.mode === "navigate" && ["/", "/predict", "/login"].includes(url.pathname)) {
-    event.respondWith(fetch(req).catch(() => caches.match("/index.html")));
+  } else if (req.mode === "navigate" && ["/", "/predict", "/vote", "/login"].includes(url.pathname)) {
+    event.respondWith(fetch(req).catch(() => caches.match(url.pathname === "/vote" ? "/offline.html" : "/index.html")));
   }
 });

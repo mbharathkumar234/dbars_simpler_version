@@ -98,7 +98,7 @@ export default function BlockingPanel({ token }: { token: string | null }) {
     return (
       <div className="bento-card" style={{ padding: "1.75rem", marginBottom: "2rem" }}>
         <p className="text-muted" style={{ margin: 0 }}>
-          Computing the blocking plan from the published timetable…
+          Loading the timetable plan…
         </p>
       </div>
     );

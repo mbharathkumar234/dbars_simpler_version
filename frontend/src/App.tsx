@@ -1,3 +1,4 @@
+import InstallGuide from "./components/InstallGuide";
 import { lazy, Suspense } from "react";
 import { useLocation, BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { Toaster } from "react-hot-toast";
@@ -92,6 +93,7 @@ export default function App() {
             }}
           />
           <AppRoutes />
+          <InstallGuide />
         </LanguageProvider>
       </AuthProvider>
     </BrowserRouter>

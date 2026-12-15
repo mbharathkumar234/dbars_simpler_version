@@ -16,17 +16,24 @@ COPY --from=search /catalogue/frontend/src/services/ src/services/
 ENV VITE_API_URL=/dbars-api
 RUN npm run bundle
 
-FROM python:3.12-slim
-RUN apt-get update && apt-get upgrade -y --no-install-recommends && rm -rf /var/lib/apt/lists/*
-ENV CORS_ORIGINS=https://dbars-bengaluru.onrender.com
+FROM python:3.12-alpine AS packages
 WORKDIR /srv
+RUN apk add --no-cache build-base libffi-dev
 COPY backend/requirements.txt .
 # Offline research, test and document tools are not imported by the API.
-RUN grep -Ev '^(numpy|scipy|scikit-learn|python-docx|pytest)' requirements.txt > runtime.txt && pip install --no-cache-dir -r runtime.txt && useradd --create-home dbars
+RUN grep -Ev '^(numpy|scipy|scikit-learn|python-docx|pytest)' requirements.txt > runtime.txt && pip install --no-cache-dir --prefix=/runtime -r runtime.txt
+
+FROM python:3.12-alpine
+RUN apk upgrade --no-cache && apk add --no-cache libstdc++ && adduser -D dbars
+COPY --from=packages /runtime/ /usr/local/
+ENV CORS_ORIGINS=https://dbars-bengaluru.onrender.com
+WORKDIR /srv
 COPY backend/app backend/app
 COPY dataset dataset
 COPY --from=search /catalogue/routes.jsonl /srv/routes.jsonl
 ENV DATASET_PATH=/srv/routes.jsonl
+RUN PYTHONPATH=/srv/backend python -c "from pathlib import Path; from app.services.blocking_service import build_snapshot; build_snapshot(Path('/srv/plans'))"
+ENV DBARS_PLAN_DIR=/srv/plans
 COPY deployment/site.py deployment/site.py
 COPY --from=frontend /build/dist frontend/dist
 RUN mkdir -p /srv/backend/artifacts && chown dbars:dbars /srv/backend/artifacts

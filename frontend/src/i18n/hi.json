@@ -1,4 +1,12 @@
 {
+  "install": {
+    "title": "DBARS इंस्टॉल करें",
+    "benefit": "बस समय सारणी एक टैप में देखें। वोट के लिए इंटरनेट चाहिए।",
+    "action": "इंस्टॉल करें",
+    "apple": "Safari में Share, फिर Add to Home Screen और Add चुनें।",
+    "menu": "ब्राउज़र मेन्यू में उपलब्ध हो तो Install app या Add to Home screen चुनें।",
+    "later": "अगले हफ़्ते याद दिलाएँ"
+  },
   "nav": {
     "home": "होम",
     "vote": "बस अनुरोध",

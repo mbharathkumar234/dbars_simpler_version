@@ -1,0 +1,80 @@
+"""Run against the built frontend. No requests to a real account service."""
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from threading import Thread
+from urllib.parse import urlsplit
+
+from playwright.sync_api import sync_playwright
+
+
+class Site(SimpleHTTPRequestHandler):
+    def do_GET(self):
+        if "." not in self.path:
+            self.path = "/index.html"
+        super().do_GET()
+
+    def log_message(self, *_):
+        pass
+
+
+def serve(route):
+    url = urlsplit(route.request.url)
+    if url.hostname == "127.0.0.1" and route.request.method == "GET":
+        return route.continue_()
+    session = {
+        "user": {"role": "commuter", "id": "test", "name": "Test", "email": "demo@example.org"},
+        "access_token": "test",
+        "refresh_token": "test",
+        "otp": True,
+        "votes": [],
+        "items": [], "alerts": [], "routes": [], "reports": [],
+    }
+    route.fulfill(json=session, headers={"access-control-allow-origin": "*"})
+
+
+with ThreadingHTTPServer(("127.0.0.1", 0), lambda *args: Site(*args, directory="frontend/dist")) as server:
+    Thread(target=server.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{server.server_port}"
+    with sync_playwright() as engine:
+        browser = engine.chromium.launch()
+        for path in ["/login", "/register"]:
+            ctx = browser.new_context(viewport={"width": 320, "height": 720}, is_mobile=True)
+            ctx.route("**/*", serve)
+            page = ctx.new_page()
+            page.set_default_timeout(12000)
+            page.goto(base + path)
+            page.evaluate("navigator.serviceWorker.ready.then(() => true)")
+            assert not page.locator("dialog.install-guide").is_visible()
+            if path == "/register":
+                page.fill("#auth-name", "Test User")
+            else:
+                page.evaluate("""() => {
+                  const e = new Event("beforeinstallprompt");
+                  e.prompt = async () => {window.clicked = true};
+                  dispatchEvent(e);
+                }""")
+            page.fill("#auth-email", "demo@example.org")
+            page.fill("#auth-password", "synthetic-test")
+            page.click("form button[type=submit]")
+            if path == "/register":
+                page.fill("[autocomplete=one-time-code]", "123456")
+                page.click("form button[type=submit]")
+            guide = page.locator("dialog.install-guide")
+            guide.wait_for()
+            assert guide.evaluate("e=>e.scrollWidth<=e.clientWidth")
+            if path == "/login":
+                guide.get_by_text("Install app", exact=True).click()
+                assert page.evaluate("window.clicked")
+            else:
+                guide.get_by_text("Remind me next week").click()
+            guide.wait_for(state="hidden")
+            page.evaluate("dispatchEvent(new Event('dbars:signed-in'))")
+            assert not guide.is_visible()
+            ctx.set_offline(True)
+            page.goto(base + "/vote")
+            page.get_by_text("Find Bus").wait_for()
+            assert page.evaluate("""async () => (await (await caches.open((await caches.keys())[0])).keys())
+              .every(r => !r.url.includes('/auth/') && !r.url.includes('/votes'))""")
+            print(path, "guide, dismissal and offline launch passed")
+            ctx.close()
+        browser.close()
+    server.shutdown()
