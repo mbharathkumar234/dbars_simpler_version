@@ -30,8 +30,8 @@ export default function CommuterDashboard() {
   }, [token]);
 
   const quickActions = [
-    { to: "/vote", icon: <Vote size={24} />, label: t("nav.vote"), color: "#f43f5e", desc: "Tell us where you need a bus" },
-    { to: "/predict", icon: <Map size={24} />, label: t("nav.predict"), color: "#6366f1", desc: "Find best bus connection" },
+    { to: "/vote", icon: <Vote size={24} />, label: t("nav.vote"), color: "var(--vote-color)", desc: t("ui.needBus") },
+    { to: "/predict", icon: <Map size={24} />, label: t("nav.predict"), color: "#6366f1", desc: t("ui.findBus") },
   ];
 
   return (
@@ -59,7 +59,7 @@ export default function CommuterDashboard() {
         {token && <FavoriteCommutePanel key={user?.id} token={token} />}
 
         {/* Namma Metro Station & Map Finder Widget */}
-        <Disclosure label="Nearby Metro">
+        <Disclosure label={t("ui.metroNearby")}>
         <NearestMetroPanel
           initialStop="Marathahalli"
           title="🚈 Nearest Namma Metro Station & 2025 Map"
@@ -79,7 +79,7 @@ export default function CommuterDashboard() {
 
           {myVotes.length === 0 ? (
             <div className="empty-state">
-              <p>No votes yet. <Link to="/vote" className="text-accent">Vote for Route</Link></p>
+              <p>No votes yet. <Link to="/vote" className="text-accent">{t("nav.vote")}</Link></p>
             </div>
           ) : (
             <div className="vote-history-list">

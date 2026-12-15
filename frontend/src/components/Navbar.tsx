@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   BusFront, Map, Vote, BarChart3, Globe, LogOut, Menu, X, Truck, User,
@@ -8,15 +8,16 @@ import {
 import { useAuth } from "../contexts/AuthContext";
 import { useLanguage, LANGUAGE_LABELS, type Language } from "../contexts/LanguageContext";
 import { ThemeToggle } from "./ThemeToggle";
-import { useLocalStorage } from "../hooks/useLocalStorage";
+
 import { MetroMapModal } from "./MetroMapModal";
 
 export default function Navbar() {
   const { user, logout, isAdmin, isDepot, isAuthenticated } = useAuth();
   const { lang, setLang, t } = useLanguage();
-  const [theme, setTheme] = useLocalStorage<"light" | "dark">("bmtc-theme", "dark");
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [langOpen, setLangOpen] = useState(false);
+  const [theme, setTheme] = useState<"dark" | "light">(() => document.documentElement.classList.contains("dark") ? "dark" : "light");
+  const [info, setInfo] = useState("");
+  const menu = useRef<HTMLDialogElement>(null);
+  const languages = useRef<HTMLDialogElement>(null);
   const [showMetroModal, setShowMetroModal] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
@@ -24,6 +25,7 @@ export default function Navbar() {
   const toggleTheme = () => {
     const next = theme === "dark" ? "light" : "dark";
     setTheme(next);
+    try { localStorage.setItem("bmtc-theme", JSON.stringify(next)); } catch { /* Session only */ }
     document.documentElement.classList.toggle("dark", next === "dark");
   };
 
@@ -32,8 +34,8 @@ export default function Navbar() {
   const commuter = user?.role === "commuter";
   const navLinks = commuter ? [
     { to: "/dashboard", icon: <Home size={19} />, label: t("nav.home") },
-    { to: "/vote", icon: <Vote size={19} />, label: t("nav.vote") },
     { to: "/predict", icon: <Map size={19} />, label: t("nav.predict") },
+    { to: "/vote", icon: <Vote size={19} />, label: t("nav.vote") },
     { to: "/requests", icon: <ClipboardList size={19} />, label: t("vote.my_votes") },
   ] : isAuthenticated
     ? [
@@ -67,7 +69,7 @@ export default function Navbar() {
 
   // Helper: close and navigate
   const entryState = !isAuthenticated && location.state?.vote ? location.state : null;
-  const go = (path: string) => { setMenuOpen(false); navigate(path, { state: entryState }); };
+  const go = (path: string) => { menu.current?.close(); navigate(path, { state: entryState }); };
 
   return (
     <>
@@ -79,8 +81,8 @@ export default function Navbar() {
           <small>{t("landing.title_2")}</small>
         </div>
         {isAuthenticated && (
-          <span className={`portal-badge ${location.pathname.startsWith('/admin') ? 'admin' : location.pathname.startsWith('/depot') ? 'depot' : 'commuter'}`} style={{ marginLeft: '0.25rem' }}>
-            {location.pathname.startsWith('/admin') ? 'Admin Portal' : location.pathname.startsWith('/depot') ? 'Depot Ops' : 'Commuter Portal'}
+          <span className={`portal-badge ${roleBadgeClass}`} style={{ marginLeft: '0.25rem' }}>
+            {roleLabel}
           </span>
         )}
       </Link>
@@ -92,6 +94,7 @@ export default function Navbar() {
             key={link.to}
             to={link.to}
             state={entryState}
+            aria-current={location.pathname === link.to ? "page" : undefined}
             className={location.pathname === link.to ? "nav-active" : ""}
           >
             {link.icon} <span>{link.label}</span>
@@ -99,21 +102,16 @@ export default function Navbar() {
         ))}
 
 
-        <div className="lang-dropdown">
-          <button className="icon-button" onClick={() => setLangOpen(!langOpen)} title="Change language" type="button">
-            <Globe size={17} />
-          </button>
-          {langOpen && (
-            <div className="dropdown-menu" onClick={() => setLangOpen(false)}>
-              {(Object.keys(LANGUAGE_LABELS) as Language[]).map((l) => (
-                <button key={l} className={`dropdown-item ${l === lang ? "active" : ""}`} onClick={() => setLang(l)} type="button">
-                  {LANGUAGE_LABELS[l]}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-
+        <button className="icon-button" aria-label={t("ui.language")} aria-haspopup="dialog"
+          onClick={e => {
+            const bounds = e.currentTarget.getBoundingClientRect();
+            const panel = languages.current!;
+            panel.style.setProperty("--anchor", Math.max(10, innerWidth - bounds.right) + "px");
+            panel.style.setProperty("--below", bounds.bottom + 8 + "px");
+            panel.showModal();
+          }} type="button">
+          <Globe size={18} />
+        </button>
         <ThemeToggle theme={theme} onToggle={toggleTheme} />
 
         {isAuthenticated && (
@@ -124,13 +122,11 @@ export default function Navbar() {
       </nav>
 
       {/* Mobile hamburger */}
-      <button className="mobile-menu-btn icon-button" aria-label="Navigation menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)} type="button">
-        {menuOpen ? <X size={20} /> : <Menu size={20} />}
-      </button>
-
-      {/* ── Mobile Floating Popover ── */}
-      {menuOpen && (
-        <div className="mobile-nav-overlay" onClick={() => setMenuOpen(false)}>
+      <button className="mobile-menu-btn icon-button" aria-label="Navigation menu" aria-haspopup="dialog"
+        onClick={() => menu.current?.showModal()} type="button"><Menu size={20} /></button>
+    </header>
+    <dialog onClose={() => setInfo("")} ref={menu} className="nav-sheet" aria-label="Navigation"
+      onClick={event => { if (event.target === event.currentTarget) menu.current?.close(); }}>
           <div className="mobile-nav-container" onClick={(e) => e.stopPropagation()}>
 
             {/* Header */}
@@ -146,7 +142,7 @@ export default function Navbar() {
                   </div>
                 </div>
               </div>
-              <span className={`portal-badge ${roleBadgeClass}`} style={{ fontSize: '0.7rem' }}>{roleLabel}</span>
+              <button className="icon-button" aria-label="Close navigation" onClick={() => menu.current?.close()}><X size={18} /></button>
             </div>
 
             {/* ── Navigation Section ── */}
@@ -156,6 +152,7 @@ export default function Navbar() {
               </div>
               {navLinks.map((link) => (
                 <button
+                  data-route={link.to}
                   key={link.to}
                   type="button"
                   onClick={() => go(link.to)}
@@ -185,11 +182,11 @@ export default function Navbar() {
                   Account & Metro Map
                 </div>
                 {[
-                  { icon: <Map size={16} style={{ color: 'var(--brand)' }} />, label: "🔍 Enlarge & View Metro Map 2025", action: () => { setMenuOpen(false); setShowMetroModal(true); } },
+                  { icon: <Map size={16} style={{ color: 'var(--brand)' }} />, label: "Metro map", action: () => { menu.current?.close(); setShowMetroModal(true); } },
                   { icon: <UserCircle size={16} />, label: "Profile", action: () => go("/dashboard") },
-                  { icon: <Settings size={16} />, label: "Settings", action: () => {} },
-                  { icon: <Info size={16} />, label: "About this project", action: () => {} },
-                  { icon: <HelpCircle size={16} />, label: "Help & Support", action: () => {} },
+                  { icon: <Settings size={16} />, label: "Settings", action: () => menu.current?.querySelector<HTMLButtonElement>(".preferences button")?.focus() },
+                  { icon: <Info size={16} />, label: "About this project", action: () => setInfo(t("auth.vote_prompt")) },
+                  { icon: <HelpCircle size={16} />, label: "Help & Support", action: () => setInfo(t("ui.reason") + " " + t("ui.retry") + " → " + t("nav.vote")) },
                 ].map(({ icon, label, action }) => (
                   <button
                     key={label}
@@ -212,30 +209,17 @@ export default function Navbar() {
               </div>
             )}
 
+            {info && <p className="menu-info" role="status">{info}</p>}
             {/* ── Footer: Language + Theme + Logout ── */}
             <div className="mobile-nav-footer" style={{ marginTop: '1rem', borderTop: '1px solid var(--line-subtle)', paddingTop: '1rem' }}>
-              <div style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: '0.5rem', padding: '0 2px' }}>
-                Language
-              </div>
-              <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', marginBottom: '1rem' }}>
-                {(Object.keys(LANGUAGE_LABELS) as Language[]).map((l) => (
-                  <button
-                    key={l}
-                    className={`lang-btn ${l === lang ? "active" : ""}`}
-                    onClick={() => setLang(l)}
-                    type="button"
-                    style={{ flex: 1, minWidth: '58px', padding: '6px 10px', borderRadius: '8px', fontSize: '0.8rem', fontWeight: 600, border: '1px solid var(--line-strong)', background: l === lang ? 'var(--gradient-brand)' : 'var(--surface-strong)', color: l === lang ? '#fff' : 'var(--text)', cursor: 'pointer' }}
-                  >
-                    {LANGUAGE_LABELS[l]}
-                  </button>
-                ))}
-              </div>
-
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div className="preferences">
+                <button type="button" aria-haspopup="dialog" onClick={() => languages.current?.showModal()}>
+                  <Globe size={18}/> {LANGUAGE_LABELS[lang]}
+                </button>
                 <ThemeToggle theme={theme} onToggle={toggleTheme} />
                 {isAuthenticated && (
                   <button
-                    onClick={() => { setMenuOpen(false); logout(); }}
+                    onClick={() => { menu.current?.close(); logout(); }}
                     type="button"
                     style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '8px 16px', borderRadius: '10px', background: 'rgba(244, 63, 94, 0.15)', color: '#f43f5e', border: '1px solid #f43f5e', fontSize: '0.85rem', fontWeight: 700, cursor: 'pointer' }}
                   >
@@ -246,13 +230,23 @@ export default function Navbar() {
             </div>
 
           </div>
-        </div>
-      )}
-
-      {/* Metro Map PDF Viewer Modal */}
-      <MetroMapModal isOpen={showMetroModal} onClose={() => setShowMetroModal(false)} />
-    </header>
-    {commuter && !menuOpen && (
+    </dialog>
+    <dialog ref={languages} className="language-panel" aria-labelledby="language-title"
+      onClick={event => { if (event.target === event.currentTarget) languages.current?.close(); }}>
+      <div>
+        <header><strong id="language-title">{t("ui.language")}</strong>
+          <button type="button" aria-label="Close" onClick={() => languages.current?.close()}><X size={20}/></button>
+        </header>
+        {(Object.keys(LANGUAGE_LABELS) as Language[]).map(code =>
+          <button key={code} type="button" lang={code} aria-pressed={lang === code}
+            onClick={() => { setLang(code); languages.current?.close(); menu.current?.close(); }}>
+            {LANGUAGE_LABELS[code]} {lang === code && <span aria-hidden="true">✓</span>}
+          </button>
+        )}
+      </div>
+    </dialog>
+    <MetroMapModal isOpen={showMetroModal} onClose={() => setShowMetroModal(false)} />
+    {commuter && (
       <nav className="commuter-tabs" aria-label="Commuter">
         {navLinks.map(({ to, label, icon }) => (
           <Link key={to} to={to} aria-current={location.pathname === to ? "page" : undefined}>

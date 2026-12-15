@@ -31,8 +31,10 @@ const LanguageContext = createContext<LanguageContextType>({
 export function LanguageProvider({ children }: { children: ReactNode }) {
   const [lang, setLangState] = useState<Language>(() => {
     const saved = localStorage.getItem("bmtc-lang");
-    return (saved as Language) || "en";
+    return saved && Object.prototype.hasOwnProperty.call(translations, saved) ? saved as Language : "en";
   });
+
+  useEffect(() => { document.documentElement.lang = lang; }, [lang]);
 
   const setLang = (newLang: Language) => {
     setLangState(newLang);

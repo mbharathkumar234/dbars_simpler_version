@@ -17,6 +17,8 @@ ENV VITE_API_URL=/dbars-api
 RUN npm run bundle
 
 FROM python:3.12-slim
+RUN apt-get update && apt-get upgrade -y --no-install-recommends && rm -rf /var/lib/apt/lists/*
+ENV CORS_ORIGINS=https://dbars-bengaluru.onrender.com
 WORKDIR /srv
 COPY backend/requirements.txt .
 # Offline research, test and document tools are not imported by the API.

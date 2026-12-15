@@ -129,10 +129,18 @@ def test_unknown_route_changes_nothing():
 # ── endpoint ─────────────────────────────────────────────────────────────────
 @pytest.fixture(scope="module")
 def client(staff_directory):
+    from app.services.blocking_service import BlockingPlanService
+
     global _ids
     _ids = staff_directory
-    with TestClient(create_app()) as test_client:
-        yield test_client
+    # Each TestClient runs its own event loop. Keep the warm-up and requests
+    # on the same real planner without inheriting another client's async lock.
+    with pytest.MonkeyPatch.context() as patch:
+        planner = BlockingPlanService()
+        patch.setattr("app.services.blocking_service.blocking_plan_service", planner)
+        patch.setattr("app.api.routes.blocking_plan_service", planner)
+        with TestClient(create_app()) as test_client:
+            yield test_client
 
 
 def _auth(role: str) -> dict:

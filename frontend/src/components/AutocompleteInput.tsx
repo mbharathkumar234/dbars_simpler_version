@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useLanguage } from "../contexts/LanguageContext";
+import { useId, useEffect, useMemo, useRef, useState } from "react";
 import { MapPin, Clock, X } from "lucide-react";
 import { suggestStops } from "../services/stopSearch";
 import { useSearchHistory } from "../hooks/useSearchHistory";
@@ -13,11 +14,13 @@ type Props = {
 };
 
 export function AutocompleteInput({ label, value, kind, placeholder, onChange, remember = true }: Props) {
+  const { t } = useLanguage();
+  const listId = useId();
   const [highlight, setHighlight] = useState(-1);
   const [open, setOpen] = useState(false);
   const { history, addHistory, removeHistory, clearHistory } = useSearchHistory(`bmtc_history_${kind}`);
   const items = useMemo(() => open ? suggestStops(value) : [], [value, open]);
-  const wrapperRef = useRef<HTMLLabelElement>(null);
+  const wrapperRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   // Close the dropdown if the user clicks anywhere else on the page
@@ -48,22 +51,27 @@ export function AutocompleteInput({ label, value, kind, placeholder, onChange, r
   };
 
   return (
-    <label className="input-shell" ref={wrapperRef} style={{ position: 'relative' }}>
-      <span className="input-label">{label}</span>
+    <div className="input-shell" ref={wrapperRef} style={{ position: 'relative' }}>
+      <label htmlFor={listId+"-input"} className="input-label">{label}</label>
       <span className="relative flex items-center" style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
         <MapPin className="input-icon" size={17} style={{ position: 'absolute', left: '14px', zIndex: 1, pointerEvents: 'none', color: 'var(--brand)' }} />
         <input
-          ref={inputRef}
+          ref={inputRef} id={listId+"-input"} title={value}
+          role="combobox" aria-autocomplete="list"
+          aria-expanded={open && (value.trim() ? items.length > 0 : remember && history.length > 0)}
+          aria-controls={open ? listId : undefined}
+          aria-activedescendant={open && highlight >= 0 ? listId + highlight : undefined}
           value={value}
           onChange={(e) => { setHighlight(-1); setOpen(true); onChange(e.target.value); }}
           onFocus={() => { setHighlight(-1); setOpen(true); }}
           onBlur={() => setOpen(false)}
           onKeyDown={(e) => {
-            if (items.length && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+            if (!open && e.key === "ArrowDown") { e.preventDefault(); setOpen(true); return; }
+            if (open && items.length && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
               e.preventDefault();
               setHighlight(e.key === "ArrowDown" ? (highlight + 1) % items.length : (highlight <= 0 ? items.length - 1 : highlight - 1));
             }
-            if (e.key === "Enter" && items[highlight]) {
+            if (open && e.key === "Enter" && items[highlight]) {
               e.preventDefault();
               selectItem(items[highlight].value);
               return;
@@ -77,7 +85,7 @@ export function AutocompleteInput({ label, value, kind, placeholder, onChange, r
             }
           }}
           className="smart-input"
-          style={{ paddingLeft: '44px', paddingRight: value ? '36px' : '14px' }}
+          style={{ paddingLeft: '44px', paddingRight: value ? '50px' : '14px' }}
           placeholder={placeholder}
           autoComplete="off"
         />
@@ -85,12 +93,11 @@ export function AutocompleteInput({ label, value, kind, placeholder, onChange, r
         {value && (
           <button
             type="button"
-            onMouseDown={clearValue}
-            tabIndex={-1}
-            aria-label="Clear input"
+            onMouseDown={e => e.preventDefault()} onClick={clearValue}
+            aria-label={t("ui.clear") + " " + label}
             style={{
               position: 'absolute',
-              right: '10px',
+              right: '2px', width: 44, height: 44,
               background: 'none',
               border: 'none',
               cursor: 'pointer',
@@ -113,10 +120,10 @@ export function AutocompleteInput({ label, value, kind, placeholder, onChange, r
 
       {/* Autocomplete suggestions */}
       {open && items.length > 0 && value.trim().length > 0 && (
-        <div className="suggestion-menu" role="listbox">
+        <div className="suggestion-menu" id={listId} role="listbox" aria-label={label}>
           {items.map((item, index) => (
             <button
-              key={item.value}
+              key={item.value} id={listId + index}
               aria-selected={highlight === index}
               ref={node => { if (node && highlight === index) node.scrollIntoView({ block: "nearest" }); }}
               type="button"
@@ -125,17 +132,17 @@ export function AutocompleteInput({ label, value, kind, placeholder, onChange, r
               onClick={() => selectItem(item.value)}
               className="suggestion-item"
             >
-              <span>{item.value}</span>
+              <span>{highlightMatch(item.value, value.trim())}</span>
             </button>
           ))}
         </div>
       )}
 
-      {open && value.trim() && !items.length && <span role="status" className="suggestion-menu">No matching stops. Check the spelling.</span>}
+      {open && value.trim() && !items.length && <span role="status" className="suggestion-menu">{t("ui.noStops")}</span>}
 
       {/* Recent history dropdown */}
       {remember && open && !value.trim() && history.length > 0 && (
-        <div className="suggestion-menu" role="listbox">
+        <div className="suggestion-menu" id={listId} role="listbox" aria-label={label}>
           <div style={{ padding: '8px 12px', fontSize: '0.8rem', color: 'var(--text-muted)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <span>Recent {kind === "stop" ? "Stops" : "Destinations"}</span>
             <button
@@ -176,6 +183,13 @@ export function AutocompleteInput({ label, value, kind, placeholder, onChange, r
           ))}
         </div>
       )}
-    </label>
+    </div>
   );
+}
+
+
+function highlightMatch(stop: string, query: string) {
+  const at = stop.toLowerCase().indexOf(query.toLowerCase());
+  if (at < 0) return stop;
+  return <>{stop.slice(0, at)}<mark>{stop.slice(at, at + query.length)}</mark>{stop.slice(at + query.length)}</>;
 }

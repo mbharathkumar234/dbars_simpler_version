@@ -1,3 +1,4 @@
+import { useLanguage } from "../contexts/LanguageContext";
 import { useEffect, useState } from "react";
 import { Star } from "lucide-react";
 import { AutocompleteInput } from "./AutocompleteInput";
@@ -9,6 +10,7 @@ type Routes = Record<string, Route>;
 const endpoint = "/auth/me/commute";
 
 export function FavoriteCommutePanel({ token }: { token: string }) {
+  const { t } = useLanguage();
   const [routes, setRoutes] = useState<Routes>({});
   const [editing, setEditing] = useState("");
   const [draft, setDraft] = useState<Route>({ current_stop: "", destination: "" });
@@ -68,31 +70,31 @@ export function FavoriteCommutePanel({ token }: { token: string }) {
   }
 
   return <section className="dashboard-section bento-card">
-    <h2 className="bento-title"><Star size={20} /> Your daily commute</h2>
-    <p className="text-muted">Save each trip within 50 metres of its boarding stop.</p>
+    <h2 className="bento-title"><Star size={20} /> {t("ui.daily")}</h2>
+    <p className="text-muted">{t("ui.nearby")}</p>
     {["1", "2"].map(slot => {
       const saved = routes[slot];
-      return <div key={slot} className="grid gap-3 mt-4">
-        <strong>Favourite commute {slot}</strong>
+      return <div key={slot} className="commute-slot">
+        <strong>{t("ui.commute")} {slot}</strong>
         {editing === slot ? <form onSubmit={event => { event.preventDefault(); void update(slot); }}>
           <fieldset disabled={busy} className="grid gap-3 min-w-0">
-            <AutocompleteInput label="From" kind="stop" placeholder="Boarding stop" remember={false}
+            <AutocompleteInput label={t("ui.from")} kind="stop" placeholder="Boarding stop" remember={false}
               value={draft.current_stop} onChange={current_stop => setDraft({ ...draft, current_stop })} />
-            <AutocompleteInput label="To" kind="stop" placeholder="Destination stop" remember={false}
+            <AutocompleteInput label={t("ui.to")} kind="stop" placeholder="Destination stop" remember={false}
               value={draft.destination} onChange={destination => setDraft({ ...draft, destination })} />
-            <label className="grid gap-2">Usually leave at (IST)
+            <label className="grid gap-2">{t("ui.leave")}
               <input type="time" required value={draft.leave} onChange={e => setDraft({ ...draft, leave: e.target.value })} />
             </label>
             <small>Votes within 30 minutes of this time match your usual schedule.</small>
             <div className="flex flex-wrap gap-2">
-              <button className="primary-button" disabled={!draft.current_stop || !draft.destination}>Save my daily commute</button>
-              <button type="button" className="secondary-button" onClick={() => { setEditing(""); setMessage(""); }}>Cancel</button>
+              <button className="primary-button" disabled={!draft.current_stop || !draft.destination}>{t("ui.save")}</button>
+              <button type="button" className="secondary-button" onClick={() => { setEditing(""); setMessage(""); }}>{t("ui.cancel")}</button>
             </div>
           </fieldset>
         </form> : <>
           {saved && <p>{saved.current_stop} → {saved.destination} · {saved.leave ?? (saved.board_from + "–" + saved.board_until)} IST</p>}
           {!editing && <div className="flex flex-wrap gap-2">
-            <button disabled={busy} className="secondary-button" onClick={() => edit(slot)}>{saved ? "Edit" : "Add commute " + slot}</button>
+            <button disabled={busy} className="secondary-button" onClick={() => edit(slot)}>{saved ? t("ui.edit") : t("ui.add") + " " + slot}</button>
             {saved && <button disabled={busy} className="secondary-button" onClick={() => {
               if (window.confirm("Remove this favourite commute?")) void update(slot, true);
             }}>Remove</button>}

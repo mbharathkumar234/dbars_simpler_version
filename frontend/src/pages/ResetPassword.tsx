@@ -1,3 +1,4 @@
+import { PasswordInput } from "../components/PasswordInput";
 import { FormEvent, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
@@ -69,10 +70,10 @@ export default function ResetPassword() {
               value={code} onChange={event => setCode(event.target.value)} />
           </label>
           <label className="form-group">New password
-            <input name="password" required type="password" autoComplete="new-password" minLength={8} maxLength={100} placeholder="At least 8 characters" />
+            <PasswordInput name="password" required  autoComplete="new-password" minLength={8} maxLength={100} placeholder="At least 8 characters" />
           </label>
           <label className="form-group">Confirm new password
-            <input name="confirm" required type="password" autoComplete="new-password" minLength={8} maxLength={100} />
+            <PasswordInput name="confirm" required  autoComplete="new-password" minLength={8} maxLength={100} />
           </label>
         </>}
         <button className="primary-button" type="submit" disabled={busy}>

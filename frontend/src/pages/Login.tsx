@@ -1,3 +1,4 @@
+import { PasswordInput } from "../components/PasswordInput";
 import CommuterLogin from "../components/CommuterLogin";
 import { FormEvent, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
@@ -48,12 +49,12 @@ export default function Login() {
         <CommuterLogin />
         <form onSubmit={handleSubmit} className="auth-form">
           <div className="form-group">
-            <label>{t("auth.email")}</label>
-            <input type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required placeholder="you@example.com" />
+            <label htmlFor="auth-email">{t("auth.email")}</label>
+            <input id="auth-email" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required placeholder="you@example.com" />
           </div>
           <div className="form-group">
-            <label>{t("auth.password")}</label>
-            <input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required placeholder="••••••••" />
+            <label htmlFor="auth-password">{t("auth.password")}</label>
+            <PasswordInput id="auth-password"  autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required placeholder="••••••••" />
             <Link className="text-accent" state={state} to="/forgot-password">{t("auth.forgot")}</Link>
           </div>
 

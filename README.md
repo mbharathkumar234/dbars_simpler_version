@@ -4,6 +4,22 @@
 
 A production-style full-stack web app that predicts the best BMTC bus number from a commuter's current stop and destination bus stop, and turns commuter votes into demand-driven bus allocation for depot managers. The project trains from `dataset/routes_cleaned.csv`, exposes FastAPI prediction endpoints, and ships a polished React + TypeScript dashboard.
 
+## UI review candidate
+
+This local branch builds on the security candidate. It retains the QR /vote entry, /predict public timetable and existing API contracts. See the [UI review](UI_UX_AUDIT_REPORT.md), [design guide](DESIGN_SYSTEM.md), [viewport matrix](RESPONSIVE_TEST_REPORT.md), [measurements](FRONTEND_PERFORMANCE_REPORT.md) and [release checklist](UI_REGRESSION_CHECKLIST.md).
+
+```mermaid
+flowchart LR
+    QR["/vote"] --> Account["Sign in or register"]
+    Account --> Vote["Verify boarding stop and vote"]
+    Search["/predict"] --> Preview["Local timetable preview"]
+    Preview --> Journey["Journey card and bus badges"]
+    Journey --> Vote
+    Home["Commuter home"] --> Favourites["Daily commute editors"]
+    Home --> History["My votes"]
+    Shared["Theme and language"] --> Navigation["Shared navigation"]
+```
+
 ## Security and release gates
 
 This branch is a review candidate based on the deployed 8a797eb release. Open [the audit report](SECURITY_AUDIT_REPORT.md), [threat model](THREAT-MODEL.md), [security policy](SECURITY.md) and [production checklist](DEPLOYMENT_SECURITY.md) before rollout.
