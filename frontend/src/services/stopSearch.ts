@@ -57,6 +57,11 @@ const paths = network.paths as BusPath[];
 const stopsByName: number[][] = names.map(() => []);
 const routesAt: number[][] = network.names.map(() => []);
 network.names.forEach((name, node) => stopsByName[name].push(node));
+// Expand endpoints only. Keep the actual platform name on each itinerary leg.
+for (const terminal of network.terminals) {
+  const platforms = terminal.flatMap(name => stopsByName[name]);
+  for (const name of terminal) stopsByName[name] = platforms;
+}
 paths.forEach(([, sequence], route) => {
   for (const node of new Set(sequence)) routesAt[node].push(route);
 });
@@ -127,7 +132,7 @@ function finishJourney(frontier: Map<number, Arrival>, end: number) {
 export function previewRoutes(from: string, to: string): BusLeg[][] {
   const start = ids.get(from);
   const end = ids.get(to);
-  if (start === undefined || end === undefined || start === end) return [];
+  if (start === undefined || end === undefined || stopsByName[start] === stopsByName[end]) return [];
 
   let frontier = new Map<number, Arrival>();
   for (const node of stopsByName[start]) {

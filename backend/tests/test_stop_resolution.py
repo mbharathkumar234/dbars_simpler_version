@@ -32,6 +32,27 @@ def predictor() -> BMTCBusPredictor:
     return p
 
 
+@pytest.mark.parametrize("reverse", [False, True])
+def test_majestic_platforms_find_direct_btm_bus(predictor, reverse):
+    pair = ("Kempegowda Bus Station(Majestic/KBS)", "BTM Layout Water Tank")
+    if reverse:
+        pair = pair[::-1]
+    result = predictor.predict(*pair, limit=8)
+    best = result["best_match"]
+    assert result["alternatives"][0]["transfers"] == 0
+    assert best["bus_number"] in {"25", "25-A", "25-BA", "V-25A"}
+    assert 8 < best["distance_km"] < 18
+    assert best["route_coordinates"]
+    assert "Yeshawanthapura Bus Station" not in best["route_path"]
+    assert best["route_path"][0] == best["matched_current_stop"]
+    assert best["route_path"][-1] == best["matched_destination"]
+
+
+def test_no_bus_between_platforms_of_same_terminal(predictor):
+    with pytest.raises(ValueError, match="already at your destination"):
+        predictor.predict("Kempegowda Bus Station", "Kempegowda Bus Station(Majestic/KBS)")
+
+
 # ── The reported bug ────────────────────────────────────────────────────────
 
 def test_dasarahalli_does_not_resolve_to_vajarahalli(predictor: BMTCBusPredictor) -> None:

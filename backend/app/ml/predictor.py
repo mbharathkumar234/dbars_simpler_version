@@ -17,11 +17,18 @@ from app.core.config import settings
 from .data_loader import RouteRecord, dataset_profile, load_routes
 from .distance import GoogleMapsDistanceService, _minimal_normalize
 from .stop_registry import StopRegistry
-from .text import clamp, fuzzy_ratio, normalize_text
+from .text import ROUTING_TERMINALS, clamp, fuzzy_ratio, normalize_text
 from app.services.metro_service import metro_service
 
 logger = logging.getLogger("bmtc.predictor")
 from .tfidf import TfidfIndex
+
+def _endpoint_keys(name: str) -> frozenset[str]:
+    for terminal in ROUTING_TERMINALS:
+        keys = frozenset(map(normalize_text, terminal))
+        if name in keys:
+            return keys
+    return frozenset((name,))
 
 
 # How much longer than the shortest available journey a route may be before it
@@ -337,7 +344,7 @@ class BMTCBusPredictor:
             raise ValueError(f"Could not find any stop matching '{current_stop}'")
         if end_score < 0.5:
             raise ValueError(f"Could not find any stop matching '{destination}'")
-        if normalize_text(start_stop) == normalize_text(end_stop):
+        if normalize_text(end_stop) in _endpoint_keys(normalize_text(start_stop)):
             raise ValueError("You are already at your destination!")
 
         suggestions = self._find_transfer_suggestions(current_stop, destination, limit)
@@ -933,7 +940,9 @@ class BMTCBusPredictor:
         start_compact = self._compact_raw(start_stop if start_score >= 0.5 else current_stop)
         end_compact = self._compact_raw(end_stop if end_score >= 0.5 else destination)
 
-        if start_norm == end_norm:
+        starts = _endpoint_keys(start_norm)
+        ends = _endpoint_keys(end_norm)
+        if end_norm in starts:
             return []
 
         # Find stop family names (alias / campus stops).
@@ -1040,8 +1049,8 @@ class BMTCBusPredictor:
             family.add(norm_name)
             return family
 
-        start_family = get_stop_family(start_norm)
-        end_family = get_stop_family(end_norm)
+        start_family = get_stop_family(start_norm) | starts
+        end_family = get_stop_family(end_norm) | ends
 
         # How many ranked candidates are ever turned into suggestions below.
         # Named once, deliberately: the early-exit guard between the two
@@ -1088,8 +1097,8 @@ class BMTCBusPredictor:
             first_route, first_idx, _ = path_tuples[0]
             last_route, _, last_idx = path_tuples[-1]
             if not (
-                first_route.normalized_stops[first_idx] == start_norm
-                and last_route.normalized_stops[last_idx] == end_norm
+                first_route.normalized_stops[first_idx] in starts
+                and last_route.normalized_stops[last_idx] in ends
             ):
                 return 2
             if (
@@ -1178,26 +1187,34 @@ class BMTCBusPredictor:
             yield from optimal_paths
             if len(direct_exact_chains) >= shortlist_size:
                 return
-            src_routes = self.stop_to_route_indices.get(start_norm, set())
-            dst_routes = self.stop_to_route_indices.get(end_norm, set())
+            def endpoint_positions(keys):
+                positions = {}
+                for key in sorted(keys):
+                    for idx in self.stop_to_route_indices.get(key, ()):
+                        positions.setdefault(idx, []).extend(self.routes[idx].stop_positions[key])
+                return positions
+
+            origins = endpoint_positions(starts)
+            destinations = endpoint_positions(ends)
+            destination_routes = set(destinations)
+
             @lru_cache(maxsize=None)
             def connections(stop):
                 legs = []
-                for idx in self.stop_to_route_indices.get(stop, set()).intersection(dst_routes):
+                for idx in self.stop_to_route_indices.get(stop, set()).intersection(destination_routes):
                     route = self.routes[idx]
                     for pick in route.stop_positions[stop]:
-                        for end in route.stop_positions[end_norm]:
+                        for end in destinations[idx]:
                             if pick < end:
                                 legs.append((route, pick, end))
                 return legs
 
-            for r1_idx in src_routes:
+            for r1_idx, r1_curr_indices in origins.items():
                 r1 = self.routes[r1_idx]
-                r1_curr_indices = r1.stop_positions.get(start_norm, ())
                 for r1_curr_idx in r1_curr_indices:
                     for t_idx in range(r1_curr_idx + 1, len(r1.normalized_stops)):
                         t_stop = r1.normalized_stops[t_idx]
-                        if not t_stop or t_stop == end_norm:
+                        if not t_stop or t_stop in ends:
                             continue
 
                         for r2, pick, end in connections(t_stop):

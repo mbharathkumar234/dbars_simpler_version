@@ -13,7 +13,7 @@ output.mkdir(parents=True, exist_ok=True)
 from app.ml.data_loader import load_routes
 from app.ml.distance import GoogleMapsDistanceService
 from app.ml.route_geometry import resolve_stop_sequence
-from app.ml.text import ALIASES, normalize_text
+from app.ml.text import ALIASES, ROUTING_TERMINALS, normalize_text
 
 routes = load_routes(root / "dataset/routes_cleaned.csv")
 if "--backend" in sys.argv:
@@ -70,5 +70,6 @@ for (name_id, point), node in locations.items():
     group.add(node)
     nearby[row, col].add(node)
 
-network = {"paths": paths, "names": [key[0] for key in locations], "links": links}
+terminals = [[indices[name] for name in group if name in indices] for group in ROUTING_TERMINALS]
+network = {"paths": paths, "names": [key[0] for key in locations], "links": links, "terminals": terminals}
 (output / "paths.json").write_text(json.dumps(network, separators=(",", ":")), encoding="utf8")

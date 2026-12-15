@@ -8,6 +8,12 @@ from difflib import SequenceMatcher
 _PUNCT_RE = re.compile(r"[^a-z0-9\s]")
 _SPACE_RE = re.compile(r"\s+")
 
+# Verified platforms of one terminal. Only journey planning may expand these
+# names. GPS checks, stop IDs and vote counts must retain each physical stop.
+ROUTING_TERMINALS = (
+    ("Kempegowda Bus Station", "Kempegowda Bus Station(Majestic/KBS)"),
+)
+
 # Noise suffixes/prefixes that add no disambiguation value.
 #
 # IMPORTANT: this must stay an ordered sequence (tuple), never a set/frozenset.
