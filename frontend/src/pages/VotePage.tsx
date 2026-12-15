@@ -75,12 +75,11 @@ export default function VotePage({ historyOnly = false }: { historyOnly?: boolea
   }, [token, attempt, historyOnly]);
   const { state } = useLocation();
   const [destination, setDestination] = useState<string>(state?.destination ?? "");
-  // timePref is the enum value sent to the backend: any|morning_peak|afternoon|evening_peak|night
-  const [timePref, setTimePref] = useState("morning_peak");
-  // displayTime is only used for the clock UI label
-  const [hour, setHour] = useState("08");
-  const [minute, setMinute] = useState("30");
-  const [ampm, setAmpm] = useState<"AM" | "PM">("AM");
+  const [travelTime, setTravelTime] = useState("08:30");
+  // Keep the API's existing period boundaries. The exact time stays on this device.
+  const hour = Number(travelTime.slice(0, 2));
+  const timePref = hour < 6 || hour >= 21 ? "night"
+    : hour < 11 ? "morning_peak" : hour < 16 ? "afternoon" : "evening_peak";
   const [loading, setLoading] = useState(false);
   const [personalVotes, setPersonalVotes] = useState<any[]>([]);
 
@@ -93,12 +92,11 @@ export default function VotePage({ historyOnly = false }: { historyOnly?: boolea
   // visible before the commuter commits a vote to it.
   const [heard, setHeard] = useState("");
 
-  const timeOptions = [
-    { value: "any", label: t("vote.time_any") },
-    { value: "morning_peak", label: t("vote.time_morning") },
-    { value: "afternoon", label: t("vote.time_afternoon") },
-    { value: "evening_peak", label: t("vote.time_evening") },
-    { value: "night", label: t("vote.time_night") },
+  const presets = [
+    ["08:30", "morning_peak", "8:30 AM"],
+    ["13:30", "afternoon", "1:30 PM"],
+    ["18:15", "evening_peak", "6:15 PM"],
+    ["21:45", "night", "9:45 PM"],
   ];
 
   const loadData = () => {
@@ -309,184 +307,24 @@ export default function VotePage({ historyOnly = false }: { historyOnly?: boolea
               </p>
             )}
 
-            {/* Alarm-Style Interactive Travel Time Picker */}
-            <div className="form-group" style={{ marginBottom: '2rem' }}>
-              <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
-                <span>{t("vote.time_pref")}</span>
-                <span style={{ fontSize: '0.8rem', color: 'var(--brand-strong)', fontWeight: 700, padding: '2px 10px', background: 'rgba(0, 229, 200, 0.15)', borderRadius: '12px', border: '1px solid var(--brand)' }}>
-                  {t("ui.selected")}: {hour}:{minute} {ampm}
-                </span>
+            <fieldset className="travel-time">
+              <legend>{t("vote.time_pref")}</legend>
+              <div className="travel-presets">
+                {presets.map(([time, period, display]) => (
+                  <button key={time} type="button" aria-pressed={travelTime === time}
+                    onClick={() => setTravelTime(time)}>
+                    <span>{t("travel." + period)}</span>
+                    <strong>{display}</strong>
+                  </button>
+                ))}
+              </div>
+              <label>
+                {t("travel.custom")} (IST)
+                <input type="time" required step={60} value={travelTime}
+                  onChange={event => setTravelTime(event.target.value)} />
               </label>
-
-              {/* Peak Hour Presets */}
-              <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '1rem' }}>
-                <button
-                  type="button"
-                  className={`bento-btn secondary${timePref === 'morning_peak' ? ' active' : ''}`}
-                  style={{ fontSize: '0.78rem', padding: '4px 10px', opacity: timePref === 'morning_peak' ? 1 : 0.7 }}
-                  onClick={() => { setHour("08"); setMinute("30"); setAmpm("AM"); setTimePref("morning_peak"); }}
-                >
-                  🌅 Morning Peak (8:30 AM)
-                </button>
-                <button
-                  type="button"
-                  className={`bento-btn secondary${timePref === 'afternoon' ? ' active' : ''}`}
-                  style={{ fontSize: '0.78rem', padding: '4px 10px', opacity: timePref === 'afternoon' ? 1 : 0.7 }}
-                  onClick={() => { setHour("01"); setMinute("30"); setAmpm("PM"); setTimePref("afternoon"); }}
-                >
-                  ☀️ Afternoon (1:30 PM)
-                </button>
-                <button
-                  type="button"
-                  className={`bento-btn secondary${timePref === 'evening_peak' ? ' active' : ''}`}
-                  style={{ fontSize: '0.78rem', padding: '4px 10px', opacity: timePref === 'evening_peak' ? 1 : 0.7 }}
-                  onClick={() => { setHour("06"); setMinute("15"); setAmpm("PM"); setTimePref("evening_peak"); }}
-                >
-                  🌆 Evening Peak (6:15 PM)
-                </button>
-                <button
-                  type="button"
-                  className={`bento-btn secondary${timePref === 'night' ? ' active' : ''}`}
-                  style={{ fontSize: '0.78rem', padding: '4px 10px', opacity: timePref === 'night' ? 1 : 0.7 }}
-                  onClick={() => { setHour("09"); setMinute("45"); setAmpm("PM"); setTimePref("night"); }}
-                >
-                  🌙 Night (9:45 PM)
-                </button>
-              </div>
-
-              {/* Alarm Wheel Box */}
-              <div style={{ background: 'var(--surface-strong)', padding: '1.25rem', borderRadius: '16px', border: '1px solid var(--line-strong)' }}>
-                
-                {/* Hours Selector Wheel */}
-                <div style={{ marginBottom: '1rem' }}>
-                  <span style={{ fontSize: '0.75rem', color: 'var(--text-3)', fontWeight: 600, textTransform: 'uppercase', display: 'block', marginBottom: '0.4rem' }}>
-                    Select Hour
-                  </span>
-                  <div style={{ display: 'flex', gap: '0.4rem', overflowX: 'auto', paddingBottom: '0.4rem' }} className="no-scrollbar">
-                    {["01","02","03","04","05","06","07","08","09","10","11","12"].map((h) => (
-                      <button
-                        key={h}
-                        type="button"
-                        onClick={() => {
-                          setHour(h);
-                          const h12 = parseInt(h, 10);
-                          const h24 = ampm === "PM" ? (h12 === 12 ? 12 : h12 + 12) : (h12 === 12 ? 0 : h12);
-                          if (h24 >= 6 && h24 < 11) setTimePref("morning_peak");
-                          else if (h24 >= 11 && h24 < 16) setTimePref("afternoon");
-                          else if (h24 >= 16 && h24 < 21) setTimePref("evening_peak");
-                          else setTimePref("night");
-                        }}
-                        style={{
-                          minWidth: '40px',
-                          height: '40px',
-                          borderRadius: '10px',
-                          fontSize: '0.9rem',
-                          fontWeight: 700,
-                          cursor: 'pointer',
-                          background: hour === h ? 'var(--gradient-brand)' : 'var(--surface-glass)',
-                          color: hour === h ? '#ffffff' : 'var(--text)',
-                          border: `1px solid ${hour === h ? 'transparent' : 'var(--line-strong)'}`,
-                          boxShadow: hour === h ? 'var(--shadow-brand)' : 'none',
-                          flexShrink: 0
-                        }}
-                      >
-                        {h}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Minutes Selector Wheel & AM/PM */}
-                <div style={{ display: 'flex', gap: '1rem', alignItems: 'center', flexWrap: 'wrap' }}>
-                  <div style={{ flex: 1, minWidth: '180px' }}>
-                    <span style={{ fontSize: '0.75rem', color: 'var(--text-3)', fontWeight: 600, textTransform: 'uppercase', display: 'block', marginBottom: '0.4rem' }}>
-                      Select Minute
-                    </span>
-                    <div style={{ display: 'flex', gap: '0.4rem', overflowX: 'auto', paddingBottom: '0.4rem' }} className="no-scrollbar">
-                      {["00","05","10","15","20","25","30","35","40","45","50","55"].map((m) => (
-                        <button
-                          key={m}
-                          type="button"
-                          onClick={() => { setMinute(m); /* timePref stays as current peak enum */ }}
-                          style={{
-                            minWidth: '40px',
-                            height: '36px',
-                            borderRadius: '8px',
-                            fontSize: '0.85rem',
-                            fontWeight: 700,
-                            cursor: 'pointer',
-                            background: minute === m ? 'var(--brand-2)' : 'var(--surface-glass)',
-                            color: minute === m ? '#ffffff' : 'var(--text)',
-                            border: `1px solid ${minute === m ? 'transparent' : 'var(--line-strong)'}`,
-                            flexShrink: 0
-                          }}
-                        >
-                          {m}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* AM/PM Switcher */}
-                  <div>
-                    <span style={{ fontSize: '0.75rem', color: 'var(--text-3)', fontWeight: 600, textTransform: 'uppercase', display: 'block', marginBottom: '0.4rem' }}>
-                      Meridiem
-                    </span>
-                    <div style={{ display: 'flex', gap: '0.3rem', background: 'var(--surface-glass)', padding: '4px', borderRadius: '10px', border: '1px solid var(--line-strong)' }}>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setAmpm("AM");
-                          const h12 = parseInt(hour, 10);
-                          const h24 = h12 === 12 ? 0 : h12;
-                          if (h24 >= 6 && h24 < 11) setTimePref("morning_peak");
-                          else if (h24 >= 11 && h24 < 16) setTimePref("afternoon");
-                          else if (h24 >= 16 && h24 < 21) setTimePref("evening_peak");
-                          else setTimePref("night");
-                        }}
-                        style={{
-                          padding: '6px 14px',
-                          borderRadius: '8px',
-                          fontSize: '0.82rem',
-                          fontWeight: 700,
-                          cursor: 'pointer',
-                          background: ampm === "AM" ? 'var(--gradient-brand)' : 'transparent',
-                          color: ampm === "AM" ? '#fff' : 'var(--text-3)',
-                          border: 'none'
-                        }}
-                      >
-                        AM
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setAmpm("PM");
-                          const h12 = parseInt(hour, 10);
-                          const h24 = h12 === 12 ? 12 : h12 + 12;
-                          if (h24 >= 6 && h24 < 11) setTimePref("morning_peak");
-                          else if (h24 >= 11 && h24 < 16) setTimePref("afternoon");
-                          else if (h24 >= 16 && h24 < 21) setTimePref("evening_peak");
-                          else setTimePref("night");
-                        }}
-                        style={{
-                          padding: '6px 14px',
-                          borderRadius: '8px',
-                          fontSize: '0.82rem',
-                          fontWeight: 700,
-                          cursor: 'pointer',
-                          background: ampm === "PM" ? 'var(--gradient-brand)' : 'transparent',
-                          color: ampm === "PM" ? '#fff' : 'var(--text-3)',
-                          border: 'none'
-                        }}
-                      >
-                        PM
-                      </button>
-                    </div>
-                  </div>
-
-                </div>
-              </div>
-            </div>
+              <small role="status">{travelTime && t("travel.period") + " · " + t("travel." + timePref)}</small>
+            </fieldset>
 
             {/* Generously Spaced Submit Vote Button */}
             <div style={{ marginTop: '2rem', paddingTop: '0.5rem', display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>

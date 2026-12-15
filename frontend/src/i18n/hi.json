@@ -211,5 +211,13 @@
     "noStops": "स्टॉप नहीं मिला। वर्तनी जाँचें।",
     "selected": "चयनित",
     "metroNearby": "नज़दीकी मेट्रो"
+  },
+  "travel": {
+    "morning_peak": "सुबह",
+    "afternoon": "दोपहर",
+    "evening_peak": "शाम",
+    "night": "रात",
+    "custom": "समय चुनें",
+    "period": "मतदान की अवधि"
   }
 }

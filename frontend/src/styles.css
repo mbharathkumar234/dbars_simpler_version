@@ -1883,3 +1883,23 @@ body:has(dialog[open]) .commuter-tabs { visibility:hidden; }
   .page-header > button.bento-btn { width:100%; }
   .admin-tabs { gap:.5rem; }
 }
+
+.travel-time { width:100%; min-inline-size:0; border:0; padding:0; }
+.travel-time legend, .travel-time label { color:var(--text); font-weight:650; }
+.travel-presets { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.5rem; margin:.65rem 0 1rem; }
+.travel-presets button {
+  display:grid; justify-items:center; min-width:0; padding:.55rem .25rem;
+  border-radius:12px; border:1px solid var(--line-strong);
+  background:var(--panel); font-size:.875rem; cursor:pointer; overflow-wrap:anywhere;
+}
+.travel-presets button[aria-pressed=true] {
+  border-color:var(--vote-color); box-shadow:inset 0 0 0 1px var(--vote-color);
+  background:color-mix(in srgb,var(--vote-color) 10%,var(--panel)); color:var(--vote-color);
+}
+.travel-presets strong { font-size:1rem; white-space:nowrap; }
+.travel-time label { display:grid; gap:.4rem; font-size:.9rem; }
+.travel-time input[type=time] {
+  width:100%; min-width:0; min-height:48px; padding:.55rem .85rem; font-size:1rem;
+  background:var(--panel); color:var(--text); border:1px solid var(--line-strong); border-radius:12px;
+}
+.travel-time small { display:block; color:var(--muted); margin-top:.45rem; }

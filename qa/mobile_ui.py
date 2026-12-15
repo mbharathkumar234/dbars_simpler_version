@@ -52,6 +52,8 @@ def serve(route):
         "users": [],
         "otp": True,
     }
+    if p == "/votes/boarding-stop":
+        data = {"current_stop": "Sapthagiri College", "stop_id": "fixture"}
     if p == "/predict" and preview_only:
         return route.abort()
     if p == "/predict":
@@ -78,7 +80,77 @@ def serve(route):
     return route.fulfill(json=data, headers=headers)
 
 
+def check_clock(browser, name):
+    context = browser.new_context(
+        viewport={"width": 320, "height": 680}, service_workers="block", has_touch=True
+    )
+    context.route("**/*", serve)
+    context.add_init_script("""localStorage.setItem('bmtc-token','fixture');
+        Object.defineProperty(navigator, 'geolocation', {value:{
+          getCurrentPosition(ok){ok({coords:{latitude:13,longitude:77,accuracy:10},timestamp:Date.now()})}
+        }});""")
+    page = context.new_page()
+    page.set_default_timeout(8000)
+    page.goto(base + "/vote")
+    page.get_by_text("Sapthagiri College", exact=True).first.wait_for()
+    clock = page.locator(".travel-time input")
+    for index, value in enumerate(["08:30", "13:30", "18:15", "21:45"]):
+        page.locator(".travel-presets button").nth(index).click()
+        assert clock.input_value() == value
+    for exact, period in [
+        ("00:00", "Night"),
+        ("06:00", "Morning"),
+        ("10:59", "Morning"),
+        ("11:00", "Afternoon"),
+        ("15:59", "Afternoon"),
+        ("16:00", "Evening"),
+        ("21:00", "Night"),
+        ("23:59", "Night"),
+        ("08:17", "Morning"),
+    ]:
+        clock.fill(exact)
+        assert period in page.locator(".travel-time [role=status]").inner_text()
+    for width in [320, 360, 390, 430, 768]:
+        page.set_viewport_size({"width": width, "height": 780})
+        assert page.locator(".travel-time").evaluate(
+            "e=>[e,...e.querySelectorAll('*')].every(n=>n.scrollWidth<=n.clientWidth+1 || !n.clientWidth)"
+        )
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        if width == 390:
+            page.locator(".travel-time").evaluate(
+                "e=>e.scrollIntoView({block:'center',behavior:'instant'})"
+            )
+            page.wait_for_timeout(350)
+            page.screenshot(path=out / ("time-" + name + ".png"))
+    sent = []
+
+    def accept(route):
+        if route.request.method == "OPTIONS":
+            return serve(route)
+        sent.append(route.request.post_data_json)
+        route.fulfill(
+            json={"is_flagged": False}, headers={"access-control-allow-origin": base}
+        )
+
+    page.route("**/dbars-api/votes", accept)
+    page.locator(".vote-form .smart-input").fill(B)
+    page.locator(".vote-form .smart-input").press("Tab")
+    with page.expect_response(
+        lambda r: r.request.method == "POST" and r.url.endswith("/votes")
+    ):
+        page.locator(".vote-form button[type=submit]").click()
+    assert len(sent) == 1 and sent[0]["time_preference"] == "morning_peak"
+    print(name, "clock and intercepted vote passed", flush=True)
+    context.close()
+
+
 with sync_playwright() as engine:
+    for kind in ["chromium", "firefox", "webkit"]:
+        browser_type = getattr(engine, kind)
+        if Path(browser_type.executable_path).exists():
+            test_browser = browser_type.launch()
+            check_clock(test_browser, kind)
+            test_browser.close()
     browser = engine.chromium.launch(channel="msedge")
     ctx = browser.new_context(
         viewport=dict(width=390, height=844),

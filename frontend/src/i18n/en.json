@@ -211,5 +211,13 @@
     "noStops": "No matching stops. Check the spelling.",
     "selected": "Selected",
     "metroNearby": "Nearby Metro"
+  },
+  "travel": {
+    "morning_peak": "Morning",
+    "afternoon": "Afternoon",
+    "evening_peak": "Evening",
+    "night": "Night",
+    "custom": "Choose a time",
+    "period": "Voting period"
   }
 }

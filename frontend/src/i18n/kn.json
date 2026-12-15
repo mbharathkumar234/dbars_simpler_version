@@ -211,5 +211,13 @@
     "noStops": "ನಿಲ್ದಾಣ ಸಿಗಲಿಲ್ಲ. ಹೆಸರು ಪರಿಶೀಲಿಸಿ.",
     "selected": "ಆಯ್ಕೆ",
     "metroNearby": "ಹತ್ತಿರದ ಮೆಟ್ರೋ"
+  },
+  "travel": {
+    "morning_peak": "ಬೆಳಿಗ್ಗೆ",
+    "afternoon": "ಮಧ್ಯಾಹ್ನ",
+    "evening_peak": "ಸಂಜೆ",
+    "night": "ರಾತ್ರಿ",
+    "custom": "ಸಮಯ ಆಯ್ಕೆ ಮಾಡಿ",
+    "period": "ಮತದ ಸಮಯ"
   }
 }
