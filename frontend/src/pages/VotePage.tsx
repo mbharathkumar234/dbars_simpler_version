@@ -1,4 +1,4 @@
-import { readLocation } from "../lib/readLocation";
+import { LocationError, readLocation } from "../lib/readLocation";
 import { FormEvent, useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { Link, useLocation, useNavigate } from "react-router-dom";
@@ -27,21 +27,32 @@ interface BoardingStop {
   current_stop: string;
 }
 
+const locationToast = "vote-location";
+const votingRange = "Voting is allowed, within 50 meter radius of bus stop";
+
 export default function VotePage({ historyOnly = false }: { historyOnly?: boolean }) {
   const [historyStatus, setHistoryStatus] = useState("");
   const { token } = useAuth();
   const { t } = useLanguage();
   const navigate = useNavigate();
   const [boarding, setBoarding] = useState<BoardingStop | null>(null);
-  const [locationMessage, setLocationMessage] = useState("");
+  const [locationError, setLocationError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const currentStop = boarding?.current_stop || "";
+
+  function showLocationError(error: unknown) {
+    const detail = error instanceof Error ? error.message : "Please retry location detection.";
+    const message = error instanceof LocationError ? `${detail} ${votingRange}.` : detail;
+    setBoarding(null);
+    setLocationError(message);
+    toast.error(message, { id: locationToast, duration: 7000 });
+  }
 
   useEffect(() => {
     if (!token || historyOnly) return;
     let active = true;
     setBoarding(null);
-    setLocationMessage("Finding your boarding stop…");
+    setLocationError("");
     async function detect() {
       try {
         const location = await readLocation();
@@ -53,16 +64,13 @@ export default function VotePage({ historyOnly = false }: { historyOnly?: boolea
         });
         const data = await response.json();
         if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Could not identify your stop.");
-        if (active) {
-          setBoarding(data);
-          setLocationMessage("");
-        }
+        if (active) setBoarding(data);
       } catch (error) {
-        if (active) setLocationMessage(error instanceof Error ? error.message : "Please retry location detection.");
+        if (active) showLocationError(error);
       }
     }
     void detect();
-    return () => { active = false; };
+    return () => { active = false; toast.dismiss(locationToast); };
   }, [token, attempt, historyOnly]);
   const { state } = useLocation();
   const [destination, setDestination] = useState<string>(state?.destination ?? "");
@@ -161,8 +169,15 @@ export default function VotePage({ historyOnly = false }: { historyOnly?: boolea
       });
       const parsedData = await response.json();
 
-      if (!response.ok) throw new Error(typeof parsedData.detail === "string"
-        ? parsedData.detail : "Could not verify this vote. Refresh your location and try again.");
+      if (!response.ok) {
+        const detail = typeof parsedData.detail === "string"
+          ? parsedData.detail : "Could not verify this vote. Refresh your location and try again.";
+        if (detail === votingRange || detail.startsWith("Your boarding stop changed") || detail.startsWith("Location reading expired")) {
+          showLocationError(new Error(detail));
+          return;
+        }
+        throw new Error(detail);
+      }
 
       if (parsedData.is_flagged) {
         toast(t("vote.flagged"), { icon: "⚠️" });
@@ -175,6 +190,10 @@ export default function VotePage({ historyOnly = false }: { historyOnly?: boolea
       // failed lookup here must not make a successful vote look unsuccessful.
       loadAllocation(votedFrom, votedTo);
     } catch (err: any) {
+      if (err instanceof LocationError) {
+        showLocationError(err);
+        return;
+      }
       const msg = typeof err?.message === 'string' ? err.message
         : typeof err === 'string' ? err
         : "Vote submission failed. Please try again.";
@@ -257,8 +276,17 @@ export default function VotePage({ historyOnly = false }: { historyOnly?: boolea
           <form onSubmit={handleSubmit} className="vote-form bento-card" style={{ padding: '2rem', overflow: 'visible', position: 'relative', zIndex: 50 }}>
             <div className="form-group">
               <strong>{t("vote.current_stop")}</strong>
-              <p role="status">{currentStop || locationMessage}</p>
-              <p className="text-muted">Vote within 50 metres of your boarding stop. Your GPS accuracy must also fit within this range. We check again when you submit.</p>
+              {locationError ? (
+                <div role="alert" style={{ border: "1px solid var(--danger)", borderRadius: 12, padding: "0.85rem" }}>
+                  <strong><AlertTriangle size={16} aria-hidden="true" /> Boarding stop unverified</strong>
+                  <p>{locationError}</p>
+                </div>
+              ) : (
+                <>
+                  <p role="status">{currentStop || "Finding your boarding stop…"}</p>
+                  <p className="text-muted">Vote within 50 metres of your boarding stop. Your GPS accuracy must also fit within this range. We check again when you submit.</p>
+                </>
+              )}
               <button type="button" className="secondary-button" disabled={loading} onClick={() => setAttempt(n => n + 1)}>Refresh location</button>
             </div>
 
