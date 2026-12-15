@@ -2,138 +2,104 @@ import { useEffect, useState } from "react";
 import { Star } from "lucide-react";
 import { AutocompleteInput } from "./AutocompleteInput";
 import { apiFetch } from "../lib/apiClient";
+import { readLocation } from "../lib/readLocation";
 
-const emptyTimes = { board_from: "", board_until: "", arrive_from: "", arrive_until: "" };
-type Times = typeof emptyTimes;
-type Commute = { current_stop: string; destination: string; outbound: Times; inbound: Times | null };
-const emptyCommute: Commute = { current_stop: "", destination: "", outbound: emptyTimes, inbound: null };
-
-function TripTimes({ title, value, onChange }: {
-  title: string; value: Times; onChange: (times: Times) => void;
-}) {
-  const [ranges, setRanges] = useState(value.board_from !== value.board_until || value.arrive_from !== value.arrive_until);
-  return (
-    <fieldset className="min-w-0 grid gap-2">
-      <legend className="font-semibold mb-2">{title}</legend>
-      <div className="grid grid-cols-2 gap-3">
-        {(["board", "arrive"] as const).map(kind => {
-          const from = (kind + "_from") as keyof Times;
-          const until = (kind + "_until") as keyof Times;
-          const label = kind === "board" ? "Leave" : "Arrive";
-          return (
-            <div className="min-w-0 grid gap-2" key={kind}>
-              <label className="form-group">{label}{ranges && " from"}
-                <input type="time" required value={value[from]} onChange={event => {
-                  const time = event.target.value;
-                  onChange({ ...value, [from]: time, [until]: ranges ? value[until] : time });
-                }} />
-              </label>
-              {ranges && <label className="form-group">{label} by
-                <input type="time" required value={value[until]}
-                  onChange={event => onChange({ ...value, [until]: event.target.value })} />
-              </label>}
-            </div>
-          );
-        })}
-      </div>
-      <button type="button" className="text-accent justify-self-start" onClick={() => {
-        if (ranges) onChange({ ...value, board_until: value.board_from, arrive_until: value.arrive_from });
-        setRanges(!ranges);
-      }}>{ranges ? "Use exact times" : "Use time ranges"}</button>
-    </fieldset>
-  );
-}
-
-async function requestCommute(token: string, method: string, commute?: Commute): Promise<Commute | null> {
-  const response = await apiFetch("/auth/me/commute", {
-    method,
-    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-    body: commute ? JSON.stringify(commute) : undefined,
-  });
-  const data = await response.json();
-  if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Please check your stops and times.");
-  return data.commute;
-}
+type Route = { current_stop: string; destination: string; leave?: string; board_from?: string; board_until?: string };
+type Routes = Record<string, Route>;
+const endpoint = "/auth/me/commute";
 
 export function FavoriteCommutePanel({ token }: { token: string }) {
-  const [draft, setDraft] = useState(emptyCommute);
-  const [saved, setSaved] = useState<Commute | null>(null);
-  const [editing, setEditing] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState(false);
+  const [routes, setRoutes] = useState<Routes>({});
+  const [editing, setEditing] = useState("");
+  const [draft, setDraft] = useState<Route>({ current_stop: "", destination: "" });
+  const [busy, setBusy] = useState(true);
   const [message, setMessage] = useState("");
-  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    let active = true;
-    setLoading(true);
-    setMessage("");
-    requestCommute(token, "GET").then(commute => {
-      if (!active) return;
-      setDraft(commute ?? emptyCommute);
-      setSaved(commute);
-      setLoading(false);
-    }).catch(error => { if (active) setMessage(error.message); });
-    return () => { active = false; };
-  }, [token, attempt]);
+    const controller = new AbortController();
+    apiFetch(endpoint, { headers: { Authorization: "Bearer " + token }, signal: controller.signal })
+      .then(response => {
+        if (!response.ok) throw new Error();
+        return response.json();
+      })
+      .then(data => {
+        if (!controller.signal.aborted) {
+          setRoutes(data.routes);
+          setBusy(false);
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setMessage("Could not load favourites. Refresh to retry.");
+      });
+    return () => controller.abort();
+  }, [token]);
 
-  async function update(method: "PUT" | "DELETE") {
-    setBusy(true);
+  function edit(slot: string) {
+    const other = routes[slot === "1" ? "2" : "1"];
+    const saved = routes[slot];
+    setDraft({
+      current_stop: saved?.current_stop ?? other?.destination ?? "",
+      destination: saved?.destination ?? other?.current_stop ?? "",
+      leave: saved?.leave ?? saved?.board_from ?? "",
+    });
+    setEditing(slot);
     setMessage("");
+  }
+
+  async function update(slot: string, remove = false) {
+    setBusy(true);
+    setMessage(remove ? "Removing…" : "Checking your boarding stop…");
     try {
-      const commute = await requestCommute(token, method, method === "PUT" ? draft : undefined);
-      setDraft(commute ?? emptyCommute);
-      setSaved(commute);
-      setEditing(false);
-      setMessage(commute ? "Favorite commute saved." : "Favorite commute removed.");
+      const response = await apiFetch(remove ? endpoint + "?slot=" + slot : endpoint, {
+        method: remove ? "DELETE" : "PUT",
+        headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+        body: remove ? undefined : JSON.stringify({ ...draft, slot, location: await readLocation() }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Choose two stops and a departure time.");
+      setRoutes(data.routes);
+      setEditing("");
+      setMessage(remove ? "Commute removed." : "Commute saved.");
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Could not update your commute.");
+      setMessage(error instanceof Error ? error.message : "Please try again.");
     } finally {
       setBusy(false);
     }
   }
 
-  return (
-    <section className="dashboard-section bento-card">
-      <h2 className="bento-title"><Star size={20} /> Favorite commute</h2>
-      {loading ? (
-        message ? <button className="secondary-button" onClick={() => setAttempt(n => n + 1)}>Retry loading commute</button>
-          : <p>Loading commute…</p>
-      ) : !editing ? (
-        <div className="grid gap-3">
-          <p>{saved ? saved.current_stop + " → " + saved.destination : "Save your usual stops and travel times. This is optional."}</p>
-          <button className="secondary-button justify-self-start" onClick={() => {
-            setDraft(saved ?? emptyCommute);
-            setMessage("");
-            setEditing(true);
-          }}>{saved ? "Edit commute" : "Add commute"}</button>
-        </div>
-      ) : (
-        <form onSubmit={event => { event.preventDefault(); void update("PUT"); }}>
-          <fieldset disabled={busy} className="grid gap-4">
-            <div className="grid gap-3 sm:grid-cols-2">
-              <AutocompleteInput label="Daily boarding stop" kind="stop" placeholder="Choose a stop" remember={false}
-                value={draft.current_stop} onChange={current_stop => setDraft({ ...draft, current_stop })} />
-              <AutocompleteInput label="Daily destination stop" kind="stop" placeholder="Choose a stop" remember={false}
-                value={draft.destination} onChange={destination => setDraft({ ...draft, destination })} />
-            </div>
-            <TripTimes title="Going there · IST" value={draft.outbound}
-              onChange={outbound => setDraft({ ...draft, outbound })} />
-            {draft.inbound && <TripTimes title="Coming back · IST" value={draft.inbound}
-              onChange={inbound => setDraft({ ...draft, inbound })} />}
-            <button type="button" className="secondary-button justify-self-start"
-              onClick={() => setDraft({ ...draft, inbound: draft.inbound ? null : emptyTimes })}>
-              {draft.inbound ? "Remove return trip" : "+ Add return trip"}
-            </button>
-            <div className="flex flex-wrap gap-3">
-              <button type="submit" className="primary-button">Save commute</button>
-              <button type="button" className="secondary-button" onClick={() => { setEditing(false); setMessage(""); }}>Cancel</button>
-              {saved && <button type="button" className="secondary-button" onClick={() => void update("DELETE")}>Remove commute</button>}
+  return <section className="dashboard-section bento-card">
+    <h2 className="bento-title"><Star size={20} /> Your daily commute</h2>
+    <p className="text-muted">Save each trip within 50 metres of its boarding stop.</p>
+    {["1", "2"].map(slot => {
+      const saved = routes[slot];
+      return <div key={slot} className="grid gap-3 mt-4">
+        <strong>Favourite commute {slot}</strong>
+        {editing === slot ? <form onSubmit={event => { event.preventDefault(); void update(slot); }}>
+          <fieldset disabled={busy} className="grid gap-3 min-w-0">
+            <AutocompleteInput label="From" kind="stop" placeholder="Boarding stop" remember={false}
+              value={draft.current_stop} onChange={current_stop => setDraft({ ...draft, current_stop })} />
+            <AutocompleteInput label="To" kind="stop" placeholder="Destination stop" remember={false}
+              value={draft.destination} onChange={destination => setDraft({ ...draft, destination })} />
+            <label className="grid gap-2">Usually leave at (IST)
+              <input type="time" required value={draft.leave} onChange={e => setDraft({ ...draft, leave: e.target.value })} />
+            </label>
+            <small>Votes within 30 minutes of this time match your usual schedule.</small>
+            <div className="flex flex-wrap gap-2">
+              <button className="primary-button" disabled={!draft.current_stop || !draft.destination}>Save my daily commute</button>
+              <button type="button" className="secondary-button" onClick={() => { setEditing(""); setMessage(""); }}>Cancel</button>
             </div>
           </fieldset>
-        </form>
-      )}
-      {message && <p role="status" className="mt-3">{message}</p>}
-    </section>
-  );
+        </form> : <>
+          {saved && <p>{saved.current_stop} → {saved.destination} · {saved.leave ?? (saved.board_from + "–" + saved.board_until)} IST</p>}
+          {!editing && <div className="flex flex-wrap gap-2">
+            <button disabled={busy} className="secondary-button" onClick={() => edit(slot)}>{saved ? "Edit" : "Add commute " + slot}</button>
+            {saved && <button disabled={busy} className="secondary-button" onClick={() => {
+              if (window.confirm("Remove this favourite commute?")) void update(slot, true);
+            }}>Remove</button>}
+          </div>}
+        </>}
+      </div>;
+    })}
+    <p role="status" className="mt-3">{message}</p>
+  </section>;
 }

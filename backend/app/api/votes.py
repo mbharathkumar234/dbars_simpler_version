@@ -25,7 +25,7 @@ class LocationFix(BaseModel):
     timestamp: float = Field(gt=0)
 
 
-def boarding_stop(location: LocationFix, stops: list[StopRecord]) -> StopRecord:
+def boarding_stop(location: LocationFix, stops: list[StopRecord], action: str = "Voting") -> StopRecord:
     if not -5 <= time.time() - location.timestamp / 1000 <= 60:
         raise HTTPException(422, "Location reading expired. Refresh your location and retry.")
     # One thousandth of a latitude degree covers over 100 metres everywhere.
@@ -33,7 +33,7 @@ def boarding_stop(location: LocationFix, stops: list[StopRecord]) -> StopRecord:
     point = (location.latitude, location.longitude)
     closest = min(nearby, key=lambda stop: haversine_km(point, stop.point), default=None)
     if closest is None or round(1000 * haversine_km(point, closest.point) + location.accuracy, 8) > VOTING_RADIUS_M:
-        raise HTTPException(422, "Voting is allowed, within 50 meter radius of bus stop")
+        raise HTTPException(422, f"{action} is allowed, within 50 meter radius of bus stop")
     return closest
 
 
@@ -77,6 +77,20 @@ async def create_vote(payload: VoteRequest, request: Request,
     return vote_record
 
 
+async def route_counts(collection, votes):
+    pairs = {(v["current_stop"], v["destination"]) for v in votes
+             if v.get("accepted") and v.get("is_flagged") == 0}
+    if not pairs:
+        return {}
+    rows = collection.aggregate([
+        {"$match": {"accepted": True, "is_flagged": 0, "$or": [
+            {"current_stop": a, "destination": b} for a, b in pairs]}},
+        {"$group": {"_id": {"a": "$current_stop", "b": "$destination", "user": "$user_id"}}},
+        {"$group": {"_id": {"a": "$_id.a", "b": "$_id.b"}, "count": {"$sum": 1}}},
+    ])
+    return {(r["_id"]["a"], r["_id"]["b"]): r["count"] async for r in rows}
+
+
 @router.get("/my")
 async def my_votes(
     user: dict = Depends(get_current_user),
@@ -91,11 +105,13 @@ async def my_votes(
         cursor = db.votes.find({"user_id": user["sub"]}).sort("created_at", -1).limit(limit)
         raw_votes = await cursor.to_list(None)
         
+        counts = await route_counts(db.votes, raw_votes)
         for vote_item in raw_votes:
             user_votes.append({
                 "id": str(vote_item["_id"]),
                 "current_stop": vote_item["current_stop"],
                 "destination": vote_item["destination"],
+                "voters": counts.get((vote_item["current_stop"], vote_item["destination"])),
                 "time_preference": vote_item.get("time_preference"),
                 "created_at": vote_item.get("created_at"),
                 "is_flagged": vote_item.get("is_flagged"),
@@ -237,7 +253,9 @@ async def vote_allocation(
         bus_numbers.add(allocated["bus_number"])
         bus_numbers.discard(None)
 
-    if db_available():
+    if user.get("role") == "commuter":
+        demand = {}
+    elif db_available():
         demand = await get_pair_demand(current_stop, destination, days, user_id=user["sub"])
     else:
         demand = {

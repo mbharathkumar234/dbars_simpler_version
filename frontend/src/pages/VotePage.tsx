@@ -1,7 +1,8 @@
+import { readLocation } from "../lib/readLocation";
 import { FormEvent, useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { Link, useNavigate } from "react-router-dom";
-import { Loader2, Mic, Vote, CheckCircle, AlertTriangle, Map, ArrowUpDown, ArrowLeft, Bus, Clock, TrainFront, Users } from "lucide-react";
+import { Loader2, Mic, Vote, CheckCircle, AlertTriangle, Map, ArrowLeft, Bus, Clock, TrainFront } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
 import { useLanguage } from "../contexts/LanguageContext";
 import { AutocompleteInput } from "../components/AutocompleteInput";
@@ -16,7 +17,6 @@ interface Allocation {
   query: { current_stop: string; destination: string };
   allocated_bus: any | null;
   other_options: any[];
-  demand: any;
   depot_review: any | null;
   source: string;
   message: string | null;
@@ -25,18 +25,6 @@ interface Allocation {
 interface BoardingStop {
   stop_id: string;
   current_stop: string;
-}
-
-async function readLocation() {
-  if (!navigator.geolocation) throw new Error("Open DBARS over HTTPS on a device with location enabled.");
-  const fix = await new Promise<GeolocationPosition>((resolve, reject) =>
-    navigator.geolocation.getCurrentPosition(resolve, error => reject(new Error(
-      error.code === 1 ? "Allow location access in your browser to vote from this stop."
-        : "Could not get a precise location. Move near the boarding stop and retry."
-    )), { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 })
-  );
-  return { latitude: fix.coords.latitude, longitude: fix.coords.longitude,
-    accuracy: fix.coords.accuracy, timestamp: fix.timestamp };
 }
 
 export default function VotePage({ historyOnly = false }: { historyOnly?: boolean }) {
@@ -85,7 +73,7 @@ export default function VotePage({ historyOnly = false }: { historyOnly?: boolea
   const [ampm, setAmpm] = useState<"AM" | "PM">("AM");
   const [loading, setLoading] = useState(false);
   const [personalVotes, setPersonalVotes] = useState<any[]>([]);
-  const [communityDemand, setCommunityDemand] = useState<any[]>([]);
+
   // The bus that actually serves the pair of stops. Loaded on demand and
   // again right after a vote, so the commuter sees what their vote was for.
   const [allocation, setAllocation] = useState<Allocation | null>(null);
@@ -106,23 +94,14 @@ export default function VotePage({ historyOnly = false }: { historyOnly?: boolea
   const loadData = () => {
     if (!token) return;
     
-    if (historyOnly) {
-      setHistoryStatus("Loading requests…");
-      apiFetch("/votes/my?limit=100", { headers: { Authorization: "Bearer " + token } })
-        .then(response => {
-          if (!response.ok) throw new Error();
-          return response.json();
-        })
-        .then(data => { setPersonalVotes(data.votes); setHistoryStatus(""); })
-        .catch(() => setHistoryStatus("Could not load requests. Please refresh."));
-      return;
-    }
-
-    // pull the big community aggregation to show what's hot right now
-    apiFetch(`/votes/aggregate?days=7`)
-      .then((r) => r.json())
-      .then((data) => setCommunityDemand((data.demand || []).slice(0, 8)))
-      .catch(() => {});
+    if (historyOnly) setHistoryStatus("Loading votes…");
+    apiFetch("/votes/my?limit=" + (historyOnly ? 100 : 5), { headers: { Authorization: "Bearer " + token } })
+      .then(response => {
+        if (!response.ok) throw new Error();
+        return response.json();
+      })
+      .then(data => { setPersonalVotes(data.votes); setHistoryStatus(""); })
+      .catch(() => setHistoryStatus("Could not load votes. Please refresh."));
   };
 
   useEffect(loadData, [token, historyOnly]);
@@ -212,7 +191,7 @@ export default function VotePage({ historyOnly = false }: { historyOnly?: boolea
         <p role="status">{historyStatus}</p>
         <Link to="/vote" className="text-accent">{t("nav.vote")} →</Link>
         {historyStatus ? null : personalVotes.length === 0 ? (
-          <p className="text-muted">No requests yet</p>
+          <p className="text-muted">No votes yet</p>
         ) : (
           <div className="trending-list">
             {personalVotes.map((v: any) => (
@@ -221,7 +200,7 @@ export default function VotePage({ historyOnly = false }: { historyOnly?: boolea
                 {v.is_flagged === 1 && <small> · Under review</small>}
                 <div className="trending-route">{v.current_stop} → {v.destination}</div>
                 <div style={{ display: 'flex', gap: '8px', alignItems: 'center', marginTop: '8px', flexWrap: 'wrap' }}>
-                  <span className="vote-time-badge">{v.time_preference}</span>
+                  {v.voters != null && <span className="vote-time-badge">{v.voters} {v.voters === 1 ? "commuter" : "commuters"} voted</span>}
                   <Link to={`/predict?from=${encodeURIComponent(v.current_stop)}&to=${encodeURIComponent(v.destination)}`} className="bento-btn" style={{ padding: '4px 12px', fontSize: '0.8rem', height: 'auto', textDecoration: 'none' }}>
                     <Map size={12} style={{ marginRight: '4px' }} /> View Route
                   </Link>
@@ -510,30 +489,16 @@ export default function VotePage({ historyOnly = false }: { historyOnly?: boolea
 
           {/* Sidebar */}
           <div className="vote-sidebar">
-            {/* Community Demand Overview */}
-            <div className="aggregate-panel bento-card" style={{ padding: '2rem', marginBottom: '2rem' }}>
-              <h2 className="bento-title" style={{ fontSize: '1.2rem', marginBottom: '1rem', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <ArrowUpDown size={20} className="text-accent" />
-                {t("vote.community_demand")}
-              </h2>
-              {communityDemand.length === 0 ? (
-                <p className="text-muted">{t("common.no_data")}</p>
-              ) : (
-                <div className="aggregate-list">
-                  {communityDemand.map((agg: any, i: number) => (
-                    <div key={i} className="trending-item">
-                      <div className="trending-route">
-                        {agg.current_stop} → {agg.destination}
-                      </div>
-                      <div className="trending-votes">
-                        <span className="vote-count-badge">{agg.vote_count}</span> {t("common.votes")}
-                      </div>
-                    </div>
-                  ))}
+            <div aria-live="polite">
+              {historyStatus}
+              {personalVotes.filter(v => v.voters != null).map((v, i, votes) =>
+                votes.findIndex(row => row.current_stop === v.current_stop && row.destination === v.destination) === i &&
+                <div key={v.id} className="bento-card mb-4">
+                  <strong>{v.current_stop} → {v.destination}</strong>
+                  <p>{v.voters} {v.voters === 1 ? "commuter" : "commuters"} voted</p>
                 </div>
               )}
             </div>
-
             <Link className="secondary-button" to="/requests">{t("vote.my_votes")} →</Link>
           </div>
         </div>
@@ -542,14 +507,7 @@ export default function VotePage({ historyOnly = false }: { historyOnly?: boolea
   );
 }
 
-/** The bus BMTC's published timetable already runs between the two stops the
- *  commuter picked, plus what the votes for that pair add up to.
- *
- *  Every figure here comes from GET /votes/allocation, which in turn comes
- *  from the prediction engine and the vote collection. Nothing on this panel
- *  is invented locally, and the two halves fail independently: when the
- *  database is down the bus still shows and the vote counts say why they
- *  cannot. */
+/** Published timetable results remain independent of the private vote history. */
 function AllocatedBusPanel({
   allocation,
   loading,
@@ -585,7 +543,7 @@ function AllocatedBusPanel({
   if (!allocation) return null;
 
   const bus = allocation.allocated_bus;
-  const demand = allocation.demand || {};
+
   const review = allocation.depot_review;
 
   const transferLabel = !bus
@@ -677,21 +635,6 @@ function AllocatedBusPanel({
           )}
 
           <div style={{ paddingTop: '1rem', borderTop: '1px solid var(--line-strong)', display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
-            {/* What the votes for this pair actually add up to. */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.85rem', color: 'var(--text-3)' }}>
-              <Users size={14} />
-              {demand.available === false ? (
-                <span>{demand.note}</span>
-              ) : (
-                <span>
-                  {t("vote.allocation_demand")}: <strong style={{ color: 'var(--text)' }}>{demand.genuine_votes ?? 0}</strong>
-                  {" "}({demand.unique_voters ?? 0} {t("vote.allocation_voters")}
-                  {demand.your_votes ? `, ${demand.your_votes} ${t("vote.allocation_your_votes")}` : ""})
-                  {" · "}{demand.period_days}d
-                </span>
-              )}
-            </div>
-
             {/* Strictly what POST /depot/deploy-bus recorded: a human reviewed
                 this route. Not a dispatch — no bus is sent anywhere by this app. */}
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.85rem' }}>

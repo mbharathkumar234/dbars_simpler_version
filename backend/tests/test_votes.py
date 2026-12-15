@@ -222,3 +222,20 @@ def test_depot_review_is_none_for_an_unreviewed_route() -> None:
 
     assert not DEPLOYED_BUSES
     assert _depot_review({"500-D"}) is None
+
+
+@pytest.mark.asyncio
+async def test_directional_counts_only_for_accepted_personal_routes():
+    from app.api.votes import route_counts
+    from unittest.mock import MagicMock
+    collection = MagicMock()
+    vote = dict(current_stop="A", destination="B", accepted=True, is_flagged=0)
+    rejected = dict(vote, current_stop="B", destination="A", is_flagged=1, accepted=False)
+    assert await route_counts(collection, [rejected]) == {}
+    collection.aggregate.assert_not_called()
+    collection.aggregate.return_value.__aiter__.return_value = [{"_id": {"a": "A", "b": "B"}, "count": 2}]
+    assert await route_counts(collection, [vote, vote, rejected]) == {("A", "B"): 2}
+    pipeline, = collection.aggregate.call_args.args
+    assert pipeline[0]["$match"] == {"accepted": True, "is_flagged": 0,
+                                     "$or": [{"current_stop": "A", "destination": "B"}]}
+    assert pipeline[1]["$group"]["_id"]["user"] == "$user_id"

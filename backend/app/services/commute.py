@@ -25,22 +25,37 @@ class FavoriteCommute(BaseModel):
     inbound: JourneyTimes | None = None
 
 
+def routes_for(profile):
+    """Read legacy round trips without overwriting either original time window."""
+    if not profile or "outbound" not in profile:
+        return profile or {}
+    a, b = profile["current_stop"], profile["destination"]
+    routes = {"1": dict(current_stop=a, destination=b, **profile["outbound"])}
+    if profile.get("inbound"):
+        routes["2"] = dict(current_stop=b, destination=a, **profile["inbound"])
+    return routes
+
+
 def commute_match(profile: dict | None, current_stop: str, destination: str, now: datetime) -> bool | None:
     """Snapshot self-reported route and boarding-time agreement when the vote is cast."""
     if not profile:
         return None
-    route = (profile["current_stop"].strip().casefold(), profile["destination"].strip().casefold())
-    trip = (current_stop.strip().casefold(), destination.strip().casefold())
-    if trip == route:
-        leg = profile["outbound"]
-    elif trip == route[::-1]:
-        leg = profile.get("inbound")
-        if not leg:
-            return None
-    else:
-        return False
-    start, end = leg["board_from"], leg["board_until"]
     minute = now.astimezone(IST).strftime("%H:%M")
-    if start > end:
-        return minute >= start or minute <= end
-    return start <= minute <= end
+    pair = (current_stop.strip().casefold(), destination.strip().casefold())
+    reverse = False
+    matched = False
+    for leg in routes_for(profile).values():
+        route = (leg["current_stop"].strip().casefold(), leg["destination"].strip().casefold())
+        if route != pair:
+            reverse |= route == pair[::-1]
+            continue
+        matched = True
+        if "leave" in leg:
+            departure = datetime.strptime(leg["leave"], "%H:%M")
+            start = (departure - timedelta(minutes=30)).strftime("%H:%M")
+            end = (departure + timedelta(minutes=30)).strftime("%H:%M")
+        else:
+            start, end = leg["board_from"], leg["board_until"]
+        if (start <= minute <= end if start <= end else minute >= start or minute <= end):
+            return True
+    return None if reverse and not matched else False

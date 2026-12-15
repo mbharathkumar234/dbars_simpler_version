@@ -8,16 +8,16 @@ A production-style full-stack web app that predicts the best BMTC bus number fro
 
 | Tab | URL | Behaviour |
 | --- | --- | --- |
-| Home | /dashboard | Saved commute, recent requests and nearby metro |
+| Home | /dashboard | Saved commute, recent votes and nearby metro |
 | Find Bus | /predict | Immediate timetable preview followed by ranked results, route stops and map |
-| Request Bus | /vote | Detect the boarding stop and recheck location on submission |
-| My Requests | /requests | Show up to 100 recent personal requests, route links and allocation checks without requesting GPS |
+| Vote for Route | /vote | Detect the boarding stop and recheck location on submission |
+| My Votes | /requests | Show up to 100 recent personal votes, route links and allocation checks without requesting GPS |
 
 The same four links appear in the desktop header and in a fixed bottom bar at widths up to 1140 px. Staff navigation is separate.
 
 Open **Other options** to compare additional buses. **Nearby Metro** loads on expansion. The search API retains its route comparisons for other clients. The commuter page hides confidence percentages and redundant comparison tabs.
 
-Favourite commute starts with two stops and leave and arrival times in IST. Return trips and time ranges are optional. Existing saved intervals are preserved.
+Save up to two independent commutes with From, To and departure time in IST. Each save requires a fresh GPS fix within 50 metres of the selected boarding stop including reported uncertainty. Only the stops and time are saved. The second trip suggests the reverse direction. New trips match votes within 30 minutes either side of departure. Legacy windows remain until edited. Saving does not vote. My Votes shows distinct commuters with accepted, unflagged votes across all recorded dates for each direction.
 
 ## Admin activity
 
@@ -38,12 +38,12 @@ flowchart TD
   Search --> Local[On-device timetable preview]
   Search --> API[FastAPI route prediction]
   Search --> Metro[On-demand metro lookup]
-  Nav --> Request[Request Bus]
+  Nav --> Request[Vote for Route]
   Request --> GPS[Boarding stop and 50 m GPS check]
   GPS --> Votes[Vote validation and repeat checks]
   Votes --> DB[(MongoDB)]
   DB --> Accepted[Accepted demand for depot managers]
-  Nav --> History[My Requests]
+  Nav --> History[My Votes]
   History --> Personal[Authenticated votes/my and allocation queries]
   Personal --> DB
 ```
@@ -187,7 +187,7 @@ Or run them in two separate PowerShell terminals:
 | :--- | :--- | :--- | :--- |
 | **System Admin** | `admin@bmtc.gov.in` | `admin123` | Full dashboard, fleet analytics, audit logs, fleet observability |
 | **Depot Manager** | `depot@bmtc.gov.in` | `depot123` | Blocking scenarios, crew duty planning, depot rosters |
-| **Commuter / Public** | Any new signup | *(User chosen)* | Find Bus, Request Bus, My Requests |
+| **Commuter / Public** | Any new signup | *(User chosen)* | Find Bus, Vote for Route, My Votes |
 
 ---
 

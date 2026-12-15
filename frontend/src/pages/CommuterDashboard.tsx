@@ -79,7 +79,7 @@ export default function CommuterDashboard() {
 
           {myVotes.length === 0 ? (
             <div className="empty-state">
-              <p>No requests yet. <Link to="/vote" className="text-accent">Request a bus</Link></p>
+              <p>No votes yet. <Link to="/vote" className="text-accent">Vote for Route</Link></p>
             </div>
           ) : (
             <div className="vote-history-list">
@@ -91,7 +91,7 @@ export default function CommuterDashboard() {
                     <span>{v.destination}</span>
                   </div>
                   <div className="vote-meta">
-                    <span className="vote-time-badge">{v.time_preference}</span>
+                    {v.voters != null && <span className="vote-time-badge">{v.voters} {v.voters === 1 ? "commuter" : "commuters"} voted</span>}
                     {v.is_flagged && <span className="badge badge-danger">Flagged</span>}
                     <Link
                       to={`/predict?from=${encodeURIComponent(v.current_stop)}&to=${encodeURIComponent(v.destination)}`}

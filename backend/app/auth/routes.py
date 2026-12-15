@@ -18,42 +18,68 @@ from app.auth.auth import (
     verify_password,
 )
 from app.db.database import get_db
-from app.services.commute import FavoriteCommute
+from typing import Literal
+from app.api.votes import LocationFix, boarding_stop
+from app.services.commute import ClockTime, StopName, routes_for
 
 logger = logging.getLogger("bmtc.auth.routes")
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 
-@router.get("/me/commute")
-async def get_commute(user: dict = Depends(get_current_user), db=Depends(get_db)) -> dict:
-    account = await db.users.find_one({"_id": ObjectId(user["sub"])}, {"favorite_commute": 1})
+class DailyRoute(BaseModel):
+    slot: Literal["1", "2"]
+    current_stop: StopName
+    destination: StopName
+    leave: ClockTime
+    location: LocationFix
+
+
+async def read_profile(db, user):
+    uid = ObjectId(user["sub"])
+    account = await db.users.find_one({"_id": uid}, {"favorite_commute": 1})
     if account is None:
         raise HTTPException(404, "Account not found.")
-    return {"commute": account.get("favorite_commute")}
+    return {"_id": uid, "favorite_commute": account.get("favorite_commute")}
+
+
+@router.get("/me/commute")
+async def get_commute(user: dict = Depends(get_current_user), db=Depends(get_db)) -> dict:
+    profile = await read_profile(db, user)
+    return {"routes": routes_for(profile["favorite_commute"])}
+
+
+async def update_route(db, user, slot, route=None):
+    previous = await read_profile(db, user)
+    routes = routes_for(previous["favorite_commute"]).copy()
+    if route:
+        routes[slot] = route
+    else:
+        routes.pop(slot, None)
+    # Avoid overwriting another save made on a second device.
+    result = await db.users.update_one(previous, {"$set": {"favorite_commute": routes}})
+    if not result.matched_count:
+        raise HTTPException(409, "Your favourites changed. Refresh and try again.")
+    return {"routes": routes}
 
 
 @router.put("/me/commute")
-async def save_commute(
-    payload: FavoriteCommute, request: Request, user: dict = Depends(get_current_user), db=Depends(get_db)
-) -> dict:
-    known = {name.casefold(): name for name in request.app.state.predictor.stop_names}
-    origin = known.get(payload.current_stop.strip().casefold())
-    destination = known.get(payload.destination.strip().casefold())
-    if not origin or not destination or origin == destination:
-        raise HTTPException(422, "Choose two different stops from the stop suggestions.")
-    commute = payload.model_dump()
-    commute.update(current_stop=origin, destination=destination)
-    result = await db.users.update_one({"_id": ObjectId(user["sub"])}, {"$set": {"favorite_commute": commute}})
-    if not result.matched_count:
-        raise HTTPException(404, "Account not found.")
-    return {"commute": commute}
+async def save_commute(payload: DailyRoute, request: Request,
+                       user: dict = Depends(get_current_user), db=Depends(get_db)) -> dict:
+    predictor = request.app.state.predictor
+    origin = payload.current_stop.strip().casefold()
+    stops = [s for s in predictor.distance_service.physical_stops if s.stop_name.casefold() == origin]
+    stop = boarding_stop(payload.location, stops, action="Saving a commute")
+    destination = payload.destination.strip()
+    if destination not in predictor.stop_names or destination.casefold() == origin:
+        raise HTTPException(422, "Choose a different destination from the stop suggestions.")
+    route = dict(current_stop=stop.stop_name, destination=destination, leave=payload.leave)
+    return await update_route(db, user, payload.slot, route)
 
 
 @router.delete("/me/commute")
-async def forget_commute(user: dict = Depends(get_current_user), db=Depends(get_db)) -> dict:
-    await db.users.update_one({"_id": ObjectId(user["sub"])}, {"$unset": {"favorite_commute": ""}})
-    return {"commute": None}
+async def forget_commute(slot: Literal["1", "2"], user: dict = Depends(get_current_user), db=Depends(get_db)) -> dict:
+    return await update_route(db, user, slot)
 
 
 class LoginRequest(BaseModel):

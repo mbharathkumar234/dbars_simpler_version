@@ -43,19 +43,33 @@ def test_private_commute_endpoints():
     oid = ObjectId()
     app.dependency_overrides[get_current_user] = lambda: {"sub": str(oid)}
 
-    assert client.put(path, json={**COMMUTE, "destination": "Majestic"}).status_code == 422
-    assert client.put(path, json={**COMMUTE, "destination": "Unknown"}).status_code == 422
-    invalid = {**COMMUTE["inbound"], "board_from": "24:30"}
-    assert client.put(path, json={**COMMUTE, "inbound": invalid}).status_code == 422
+    import time
+    from app.ml.distance import StopRecord
+    app.state.predictor.distance_service = SimpleNamespace(physical_stops=[
+        StopRecord("1", "Majestic", "", 13, 77), StopRecord("2", "Silk Board", "", 13.1, 77)])
+    fix = dict(latitude=13, longitude=77, accuracy=5, timestamp=time.time()*1000)
+    route = dict(current_stop="Majestic", destination="Silk Board", leave="08:00")
+    payload = dict(route, slot="1", location=fix)
+    assert client.put(path, json=route).status_code == 422
+    assert client.put(path, json=dict(payload, destination="Majestic")).status_code == 422
+    assert client.put(path, json=dict(payload, destination="Unknown")).status_code == 422
+    assert client.put(path, json=dict(payload, leave="24:30")).status_code == 422
+    assert client.put(path, json=dict(payload, location=dict(fix, accuracy=51))).status_code == 422
+    back = dict(current_stop="Silk Board", destination="Majestic", leave="17:00")
+    assert client.put(path, json=dict(back, slot="2", location=fix)).status_code == 422
     users.update_one.assert_not_awaited()
-
-    assert client.put(path, json={**COMMUTE, "current_stop": "majestic"}).json()["commute"] == COMMUTE
-    users.update_one.assert_awaited_once_with({"_id": oid}, {"$set": {"favorite_commute": COMMUTE}})
-    users.find_one.return_value = {"favorite_commute": COMMUTE}
-    assert client.get(path).json()["commute"] == COMMUTE
-    users.find_one.assert_awaited_once_with({"_id": oid}, {"favorite_commute": 1})
-    assert client.delete(path).json()["commute"] is None
-    users.update_one.assert_awaited_with({"_id": oid}, {"$unset": {"favorite_commute": ""}})
+    users.find_one.return_value = {}
+    assert client.put(path, json=payload).json()["routes"] == {"1": route}
+    users.find_one.return_value = {"favorite_commute": {"1": route}}
+    assert client.get(path).json()["routes"] == {"1": route}
+    second = dict(back, slot="2", location=dict(fix, latitude=13.1))
+    both = {"1": route, "2": back}
+    assert client.put(path, json=second).json()["routes"] == both
+    users.find_one.return_value = {"favorite_commute": both}
+    assert client.delete(path+"?slot=1").json()["routes"] == {"2": back}
+    morning = datetime(2026, 12, 10, 3, 0, tzinfo=timezone.utc)
+    assert commute_match(both, "Majestic", "Silk Board", morning)
+    assert not commute_match(both, "Majestic", "Silk Board", morning.replace(minute=1))
 
 
 def test_one_way_commute_has_no_return_time_evidence():
