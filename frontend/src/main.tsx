@@ -4,6 +4,17 @@ import App from "./App";
 import "./styles.css";
 import { blockingPlan, loginOptions } from "./lib/apiClient";
 
+import { browserOnly } from "./components/InstallGuide";
+
+// Avoid advertising a WebAPK to Samsung Internet tabs. Existing standalone
+// installations keep the same manifest, app ID and service worker.
+if (!browserOnly) {
+  const manifest = document.createElement("link");
+  manifest.rel = "manifest";
+  manifest.href = "/manifest.webmanifest";
+  document.head.appendChild(manifest);
+}
+
 // One visit-triggered request. Guest timetable search never waits for it.
 if (import.meta.env.PROD) {
   const savedToken = localStorage.getItem("bmtc-token");

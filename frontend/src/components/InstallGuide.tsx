@@ -6,7 +6,8 @@ interface InstallEvent extends Event {
 }
 
 // Samsung Internet can mint a WebAPK whose Android target DBARS cannot control.
-const samsung = /SamsungBrowser/i.test(navigator.userAgent);
+export const browserOnly = /SamsungBrowser/i.test(navigator.userAgent) &&
+  !matchMedia("(display-mode: standalone)").matches;
 const installed = () => matchMedia("(display-mode: standalone)").matches ||
   (navigator as Navigator & { standalone?: boolean }).standalone;
 
@@ -20,7 +21,7 @@ export default function InstallGuide() {
   useEffect(() => {
     const ready = (event: Event) => {
       event.preventDefault();
-      if (!samsung) setInvite(event as InstallEvent);
+      if (!browserOnly) setInvite(event as InstallEvent);
     };
     const show = () => {
       if (!installed() && !localStorage.getItem("dbars-installed") &&
@@ -44,7 +45,7 @@ export default function InstallGuide() {
   }, []);
 
   async function install() {
-    if (samsung || !invite || installed()) return;
+    if (browserOnly || !invite || installed()) return;
     setInvite(undefined);
     try {
       await invite.prompt();
@@ -58,9 +59,9 @@ export default function InstallGuide() {
     <dialog ref={dialog} className="install-guide" aria-labelledby="install-title"
       onClose={() => localStorage.setItem("dbars-install-after", String(Date.now() + 7 * 86400000))}>
       <img src="/bus-192.png" alt="" width="52" height="52" />
-      <h2 id="install-title">{t(samsung ? "install.browser" : "install.title")}</h2>
-      <p>{t(samsung ? "install.fallback" : "install.benefit")}</p>
-      {!samsung && (
+      <h2 id="install-title">{t(browserOnly ? "install.browser" : "install.title")}</h2>
+      <p>{t(browserOnly ? "install.fallback" : "install.benefit")}</p>
+      {!browserOnly && (
         <>
           {invite && <button className="bento-btn" onClick={install}>{t("install.action")}</button>}
           <details>

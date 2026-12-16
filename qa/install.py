@@ -43,6 +43,7 @@ with ThreadingHTTPServer(("127.0.0.1", 0), lambda *args: Site(*args, directory="
             page.set_default_timeout(12000)
             page.goto(base + path)
             page.evaluate("navigator.serviceWorker.ready.then(() => true)")
+            assert page.locator("link[rel=manifest]").get_attribute("href") == "/manifest.webmanifest"
             assert not page.locator("dialog.install-guide").is_visible()
             if path == "/register":
                 page.fill("#auth-name", "Test User")
@@ -128,6 +129,7 @@ with ThreadingHTTPServer(("127.0.0.1", 0), lambda *args: Site(*args, directory="
             }""")
             guide = page.locator("dialog.install-guide")
             guide.wait_for(timeout=3000)
+            assert page.locator("link[rel=manifest]").count() == 0
             assert suppressed and not page.evaluate("Boolean(window.prompted)")
             assert guide.get_by_role("button").count() == 1
             assert guide.evaluate("e => e.scrollWidth <= e.clientWidth")
