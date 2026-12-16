@@ -5,6 +5,8 @@ interface InstallEvent extends Event {
   prompt(): Promise<void>;
 }
 
+// Samsung Internet can mint a WebAPK whose Android target DBARS cannot control.
+const samsung = /SamsungBrowser/i.test(navigator.userAgent);
 const installed = () => matchMedia("(display-mode: standalone)").matches ||
   (navigator as Navigator & { standalone?: boolean }).standalone;
 
@@ -18,7 +20,7 @@ export default function InstallGuide() {
   useEffect(() => {
     const ready = (event: Event) => {
       event.preventDefault();
-      setInvite(event as InstallEvent);
+      if (!samsung) setInvite(event as InstallEvent);
     };
     const show = () => {
       if (!installed() && !localStorage.getItem("dbars-installed") &&
@@ -42,7 +44,7 @@ export default function InstallGuide() {
   }, []);
 
   async function install() {
-    if (!invite) return;
+    if (samsung || !invite || installed()) return;
     setInvite(undefined);
     try {
       await invite.prompt();
@@ -56,11 +58,21 @@ export default function InstallGuide() {
     <dialog ref={dialog} className="install-guide" aria-labelledby="install-title"
       onClose={() => localStorage.setItem("dbars-install-after", String(Date.now() + 7 * 86400000))}>
       <img src="/bus-192.png" alt="" width="52" height="52" />
-      <h2 id="install-title">{t("install.title")}</h2>
-      <p>{t("install.benefit")}</p>
-      {invite ? <button className="bento-btn" onClick={install}>{t("install.action")}</button>
-        : <p>{t(apple ? "install.apple" : "install.menu")}</p>}
-      <button className="bento-btn secondary" onClick={() => dialog.current?.close()}>{t("install.later")}</button>
+      <h2 id="install-title">{t(samsung ? "install.browser" : "install.title")}</h2>
+      <p>{t(samsung ? "install.fallback" : "install.benefit")}</p>
+      {!samsung && (
+        <>
+          {invite && <button className="bento-btn" onClick={install}>{t("install.action")}</button>}
+          <details>
+            <summary>{t("install.help")}</summary>
+            <p>{t(apple ? "install.apple" : "install.menu")}</p>
+            {!apple && <p>{t("install.warning")}</p>}
+          </details>
+        </>
+      )}
+      <button className="bento-btn secondary" onClick={() => dialog.current?.close()}>
+        {t("install.continue")}
+      </button>
     </dialog>
   );
 }

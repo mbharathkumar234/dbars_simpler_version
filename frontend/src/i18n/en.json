@@ -1,5 +1,10 @@
 {
   "install": {
+    "browser": "Use DBARS in your browser",
+    "fallback": "You can vote and find buses here without installing anything. If Android blocks installation, cancel it and leave Play Protect on.",
+    "continue": "Continue in browser",
+    "help": "Installation help",
+    "warning": "Install only if your browser offers the option. If Android shows a warning, cancel and keep using this site.",
     "title": "Install DBARS",
     "benefit": "Keep your timetable one tap away. Voting needs an internet connection.",
     "action": "Install app",

@@ -18,3 +18,7 @@ Use an isolated database, a synthetic mailbox, signed test identities and simula
 4. Record scope, fixes, verification and follow-up actions. Review previous Git history if credentials were ever committed.
 
 Never put MongoDB, signing, Brevo or webhook secrets in frontend variables, images, URLs, test fixtures, build output or workflow logs. Treat browser-stored tokens as sensitive and untrusted inputs. Restrict read access and lifetime of backups and logs.
+
+## Android package warnings
+
+Cancel blocked installations. Keep Play Protect enabled and report the device, Android version, browser version and exact steps privately. Redact account details from screenshots. DBARS distributes a website and has no first-party Android package. See the [PWA security review](PWA_SECURITY_AUDIT.md).

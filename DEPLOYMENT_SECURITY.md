@@ -30,3 +30,10 @@ Use this as a release gate. The candidate branch has no authority over live Rend
 - [ ] Test a synthetic staging user through registration, Google, password login and real mailbox recovery. Confirm revoked tokens fail. Verify /ready, allowed and disallowed preflights, QR /vote, public /predict, favourites, 50 m checks, duplicate votes, trip sharing and both staff dashboards. Confirm logs exclude codes, URLs with keys and location data.
 - [ ] Confirm privacy notice, retention and deletion procedures before collecting commuter data. Restrict audit reads, set archival policy and test restores. Set monitoring thresholds and an incident contact.
 - [ ] Approve and deploy the compatible backend first, then the frontend. Preserve the previous frontend bundle. On regressions pause writes if needed, switch to the compatible recovery build, verify counts and reconcile writes. Never use production votes as test traffic.
+
+## PWA release checks
+
+- [ ] Run the production build and python qa/install.py. Verify the manifest, all four icons, /sw.js and /vote return their intended content over HTTPS.
+- [ ] Confirm the installed app retains its /vote identity and a previous installation upgrades after closing all tabs. Check the browser fallback in Samsung Internet.
+- [ ] Retest with Play Protect on before claiming an Android package fix. Record device and browser versions.
+- [ ] If browser access regresses, restore both Render deployments to the last known working commit (456acde for this change). Wait for the new worker to activate and verify account access, offline search and voting with intercepted requests.

@@ -399,3 +399,7 @@ Let the public timetable finish caching before going offline. Launching the app 
 The Render Docker build creates the blocking plan and one JSON file per depot from the same timetable as the route search. The files include baseline metrics, routes, geometry and terminal neighbours. Each scenario recomputes only the changed depot. Rebuild the image when changing the timetable or calculation parameters. Leave DBARS_PLAN_DIR unset for local development or custom runtime datasets.
 
 Run the production frontend build, then run `python qa/install.py` from the repository root with Playwright Chromium installed. This uses synthetic accounts. The backend scenario tests compare the snapshot with a fresh calculation. The production image uses a separate Alpine build stage so compilers stay out of the runtime.
+
+## Android installation
+
+Open [DBARS](https://dbars-bengaluru.onrender.com/vote) in a browser. Installation is optional. On Samsung Internet choose **Continue in browser** and bookmark the page. If Android blocks a package, cancel the installation and keep Play Protect on. See [Android compatibility](ANDROID_COMPATIBILITY.md) and the [PWA test report](PWA_TEST_REPORT.md).

@@ -65,7 +65,7 @@ with ThreadingHTTPServer(("127.0.0.1", 0), lambda *args: Site(*args, directory="
                 guide.get_by_text("Install app", exact=True).click()
                 assert page.evaluate("window.clicked")
             else:
-                guide.get_by_text("Remind me next week").click()
+                guide.get_by_text("Continue in browser").click()
             guide.wait_for(state="hidden")
             # Native dialog close events are queued after the element becomes hidden.
             page.wait_for_function("Number(localStorage.getItem('dbars-install-after')) > Date.now()")
@@ -109,5 +109,31 @@ with ThreadingHTTPServer(("127.0.0.1", 0), lambda *args: Site(*args, directory="
               .every(r => !r.url.includes('/auth/') && !r.url.includes('/votes'))""")
             print(path, "guide, dismissal and offline launch passed")
             ctx.close()
+        # Exercise DBARS's browser policy, not Samsung's native WebAPK installer.
+        for width in (320, 360, 375, 390, 412, 430, 768):
+            ctx = browser.new_context(
+                viewport={"width": width, "height": 740}, is_mobile=True,
+                user_agent="Mozilla/5.0 (Linux; Android) SamsungBrowser/28.0 Mobile",
+            )
+            ctx.route("**/*", serve)
+            page = ctx.new_page()
+            page.goto(base + "/login")
+            page.locator("#auth-email").wait_for()
+            suppressed = page.evaluate("""() => {
+              const e = new Event("beforeinstallprompt", {cancelable: true});
+              e.prompt = () => { window.prompted = true };
+              const suppressed = !dispatchEvent(e);
+              dispatchEvent(new Event("dbars:signed-in"));
+              return suppressed;
+            }""")
+            guide = page.locator("dialog.install-guide")
+            guide.wait_for(timeout=3000)
+            assert suppressed and not page.evaluate("Boolean(window.prompted)")
+            assert guide.get_by_role("button").count() == 1
+            assert guide.evaluate("e => e.scrollWidth <= e.clientWidth")
+            guide.get_by_text("Continue in browser").click()
+            assert not guide.is_visible()
+            ctx.close()
+        print("Samsung Internet policy passed at seven widths")
         browser.close()
     server.shutdown()

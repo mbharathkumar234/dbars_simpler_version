@@ -15,8 +15,27 @@
       "src": "/bus-512.png",
       "sizes": "512x512",
       "type": "image/png"
+    },
+    {
+      "src": "/bus-maskable-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/bus-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ],
   "id": "/vote",
-  "scope": "/"
+  "scope": "/",
+  "lang": "en",
+  "dir": "ltr",
+  "description": "Find BMTC buses and vote for the routes you need in Bengaluru.",
+  "categories": [
+    "travel",
+    "navigation"
+  ]
 }
