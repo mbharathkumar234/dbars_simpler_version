@@ -1,7 +1,15 @@
 {
   "install": {
-    "browser": "Use DBARS in your browser",
-    "fallback": "You can vote and find buses here without installing anything. If Android blocks installation, cancel it and leave Play Protect on.",
+    "browser": "Install or add a shortcut",
+    "chromeSteps": "Open DBARS in Chrome and choose Install app from its menu. You may need to sign in again. If Chrome doesn’t open, copy the link and paste it into Chrome.",
+    "chrome": "Open in Chrome",
+    "copy": "Copy website link",
+    "copied": "Link copied. Paste it into Chrome.",
+    "manual": "Select and copy this link, then paste it into Chrome.",
+    "shortcut": "Add a Samsung Internet shortcut",
+    "samsungMenu": "In Samsung Internet, open the browser menu (☰) and tap Add page to.",
+    "homeScreen": "Choose Home screen, then Add to save a browser shortcut.",
+    "shortcutWarning": "If asked to install an app or if Play Protect warns you, cancel. Use Bookmarks instead.",
     "continue": "Continue in browser",
     "help": "Installation help",
     "warning": "Install only if your browser offers the option. If Android shows a warning, cancel and keep using this site.",

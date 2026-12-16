@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
 import { useLanguage, LANGUAGE_LABELS, type Language } from "../contexts/LanguageContext";
+import { browserOnly } from "./InstallGuide";
 import { ThemeToggle } from "./ThemeToggle";
 
 import { MetroMapModal } from "./MetroMapModal";
@@ -150,6 +151,12 @@ export default function Navbar() {
               <div style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: '0.4rem', padding: '0 2px' }}>
                 Navigation
               </div>
+              {browserOnly && (!user || user.role === "commuter") && (
+                <button type="button" className="secondary-button" onClick={() => {
+                  menu.current?.close();
+                  window.dispatchEvent(new Event("dbars:install-help"));
+                }}>{t("install.browser")}</button>
+              )}
               {navLinks.map((link) => (
                 <button
                   data-route={link.to}

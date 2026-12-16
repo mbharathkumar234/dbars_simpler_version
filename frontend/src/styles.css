@@ -1918,4 +1918,9 @@ body:has(dialog[open]) .commuter-tabs { visibility:hidden; }
 .install-guide::backdrop { background: rgb(4 18 36 / 58%); }
 .install-guide img { border-radius: .85rem; }
 .install-guide h2, .install-guide p { margin: .75rem 0; }
-.install-guide button { width: 100%; min-height: 46px; margin-top: .5rem; }
+.install-guide .bento-btn { width: 100%; min-height: 46px; margin-top: .5rem; text-align: center; }
+.install-guide { max-height: 90dvh; overflow-y: auto; overflow-wrap: anywhere; }
+.install-guide summary { padding: .8rem 0; cursor: pointer; font-weight: 700; }
+.install-guide ol { padding-inline-start: 1.4rem; }
+.install-guide li + li { margin-top: .5rem; }
+.install-guide input { width: 100%; color: inherit; background: transparent; padding: .5rem; }

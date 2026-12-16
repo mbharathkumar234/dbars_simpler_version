@@ -402,4 +402,4 @@ Run the production frontend build, then run `python qa/install.py` from the repo
 
 ## Android installation
 
-Open [DBARS](https://dbars-bengaluru.onrender.com/vote) in a browser. Installation is optional. On Samsung Internet choose **Continue in browser** and bookmark the page. If Android blocks a package, cancel the installation and keep Play Protect on. See [Android compatibility](ANDROID_COMPATIBILITY.md) and the [PWA test report](PWA_TEST_REPORT.md).
+Open [DBARS](https://dbars-bengaluru.onrender.com/vote) in a browser. Installation is optional. In Samsung Internet, open the DBARS menu and choose **Install or add a shortcut**. Use **Open in Chrome** for PWA installation or expand **Add a Samsung Internet shortcut** for a browser link. If Android blocks a package, cancel the installation and keep Play Protect on. See [Android compatibility](ANDROID_COMPATIBILITY.md) and the [PWA test report](PWA_TEST_REPORT.md).

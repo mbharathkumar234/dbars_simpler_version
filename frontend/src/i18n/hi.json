@@ -1,7 +1,15 @@
 {
   "install": {
-    "browser": "ब्राउज़र में DBARS चलाएँ",
-    "fallback": "बिना इंस्टॉल किए यहाँ वोट दें और बस खोजें। Android रोकता है तो इंस्टॉलेशन रद्द करें और Play Protect चालू रखें।",
+    "browser": "इंस्टॉल करें या शॉर्टकट जोड़ें",
+    "chromeSteps": "Chrome में DBARS खोलकर मेन्यू में Install app चुनें। फिर से साइन इन करना पड़ सकता है। Chrome न खुले तो लिंक कॉपी करके Chrome में पेस्ट करें।",
+    "chrome": "Chrome में खोलें",
+    "copy": "लिंक कॉपी करें",
+    "copied": "लिंक कॉपी हो गया। Chrome में पेस्ट करें।",
+    "manual": "इस लिंक को चुनकर कॉपी करें और Chrome में पेस्ट करें।",
+    "shortcut": "Samsung Internet का शॉर्टकट जोड़ें",
+    "samsungMenu": "Samsung Internet का ब्राउज़र मेन्यू (☰) खोलें और Add page to चुनें।",
+    "homeScreen": "Home screen चुनें और फिर Add दबाएँ।",
+    "shortcutWarning": "अगर ऐप इंस्टॉल करने को कहा जाए या Play Protect चेतावनी दे, तो रद्द करें। Bookmarks का उपयोग करें।",
     "continue": "ब्राउज़र में जारी रखें",
     "help": "इंस्टॉल करने में सहायता",
     "warning": "ब्राउज़र में विकल्प मिले तभी इंस्टॉल करें। Android चेतावनी दे तो रद्द करें और इसी साइट का उपयोग करें।",

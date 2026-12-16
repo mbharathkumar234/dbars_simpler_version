@@ -131,11 +131,56 @@ with ThreadingHTTPServer(("127.0.0.1", 0), lambda *args: Site(*args, directory="
             guide.wait_for(timeout=3000)
             assert page.locator("link[rel=manifest]").count() == 0
             assert suppressed and not page.evaluate("Boolean(window.prompted)")
-            assert guide.get_by_role("button").count() == 1
+            assert guide.get_by_text("Install app", exact=True).count() == 0
+            link = guide.get_by_role("link", name="Open in Chrome")
+            assert link.get_attribute("href") == (
+                "intent://dbars-bengaluru.onrender.com/vote#Intent;scheme=https;"
+                "package=com.android.chrome;S.browser_fallback_url="
+                "https%3A%2F%2Fdbars-bengaluru.onrender.com%2Fvote%23chrome-help;end"
+            )
+            page.evaluate("""() => {
+              Object.defineProperty(navigator, 'clipboard', {value: {
+                writeText: async text => {
+                  if (window.copied) throw new Error("Permission denied");
+                  window.copied = text;
+                }
+              }});
+            }""")
+            copy = guide.get_by_role("button", name="Copy website link")
+            copy.click()
+            guide.get_by_text("Link copied.", exact=False).wait_for()
+            assert page.evaluate("window.copied") == "https://dbars-bengaluru.onrender.com/vote"
+            copy.click()
+            assert guide.get_by_label("DBARS URL").input_value() == page.evaluate("window.copied")
+            guide.get_by_text("Add a Samsung Internet shortcut").click()
+            guide.get_by_text("Choose Home screen", exact=False).wait_for()
+            guide.get_by_text("Play Protect", exact=False).wait_for()
             assert guide.evaluate("e => e.scrollWidth <= e.clientWidth")
             guide.get_by_text("Continue in browser").click()
             assert not guide.is_visible()
+            menu = page.get_by_role("button", name="Navigation menu")
+            if width <= 430:
+                menu.click()
+                page.get_by_role("button", name="Install or add a shortcut").click()
+                guide.wait_for(timeout=3000)
             ctx.close()
         print("Samsung Internet policy passed at seven widths")
+        for language in ("en", "kn", "hi", "te"):
+            ctx = browser.new_context(
+                viewport={"width": 320, "height": 600}, is_mobile=True,
+                user_agent="Mozilla/5.0 (Linux; Android) SamsungBrowser/28.0 Mobile",
+            )
+            ctx.route("**/*", serve)
+            ctx.add_init_script(f"localStorage.setItem('bmtc-lang', '{language}')")
+            page = ctx.new_page()
+            page.goto(base + "/vote#chrome-help")
+            guide = page.locator("dialog.install-guide")
+            guide.wait_for(timeout=3000)
+            guide.locator("summary").click()
+            assert guide.locator("li").count() == 3
+            assert "install." not in guide.inner_text()
+            assert guide.evaluate("e => e.scrollWidth <= e.clientWidth")
+            ctx.close()
+        print("Chrome fallback help passed in all four languages")
         browser.close()
     server.shutdown()
