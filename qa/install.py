@@ -71,6 +71,37 @@ with ThreadingHTTPServer(("127.0.0.1", 0), lambda *args: Site(*args, directory="
             page.wait_for_function("Number(localStorage.getItem('dbars-install-after')) > Date.now()")
             page.evaluate("dispatchEvent(new Event('dbars:signed-in'))")
             assert not guide.is_visible()
+            # Hold session verification open across the launch. No real account,
+            # GPS access, or vote requests should be needed to start a draft.
+            page.add_init_script("""
+              const send = window.fetch;
+              window.privateRequests = [];
+              window.fetch = (input, init) => {
+                const path = new URL(input, location.href).pathname;
+                if (path.endsWith('/auth/me')) {
+                  return new Promise(resolve => {
+                    window.verify = status => resolve(new Response(
+                      JSON.stringify({user: {role: 'commuter', id: 'test'}}), {status}));
+                  });
+                }
+                if (path.includes('/votes/')) window.privateRequests.push(path);
+                return send(input, init);
+              };
+            """)
+            page.goto(base + "/vote", wait_until="domcontentloaded")
+            destination = page.locator(".vote-form input[role=combobox]")
+            destination.fill("Majestic", timeout=2000)
+            assert page.locator(".vote-form button[type=submit]").is_disabled()
+            assert page.evaluate("privateRequests") == []
+            assert page.evaluate("performance.getEntriesByType('navigation')[0].workerStart") > 0
+            print("Draft available in", round(page.evaluate("performance.now()")), "ms")
+            page.evaluate("verify(200)")
+            page.wait_for_function("privateRequests.some(path => path.includes('/votes/my'))")
+            assert destination.input_value() == "Majestic"
+            page.reload(wait_until="domcontentloaded")
+            page.wait_for_function("typeof verify === 'function'")
+            page.evaluate("verify(401)")
+            page.wait_for_url("**/login")
             ctx.set_offline(True)
             page.goto(base + "/vote")
             page.get_by_text("Find Bus").wait_for()

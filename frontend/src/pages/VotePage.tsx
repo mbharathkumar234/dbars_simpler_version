@@ -33,7 +33,8 @@ const votingRange = "Voting is allowed, within 50 meter radius of bus stop";
 
 export default function VotePage({ historyOnly = false }: { historyOnly?: boolean }) {
   const [historyStatus, setHistoryStatus] = useState("");
-  const { token } = useAuth();
+  const { token: savedToken, user, loading: restoring } = useAuth();
+  const token = user?.role === "commuter" && !restoring ? savedToken : null;
   const { t } = useLanguage();
   const navigate = useNavigate();
   const [boarding, setBoarding] = useState<BoardingStop | null>(null);
@@ -150,6 +151,7 @@ export default function VotePage({ historyOnly = false }: { historyOnly?: boolea
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (!token) return;
     if (!currentStop.trim() || !destination.trim()) {
       toast.error("Detect your boarding stop and choose a destination.");
       return;
@@ -275,7 +277,9 @@ export default function VotePage({ historyOnly = false }: { historyOnly?: boolea
           <form onSubmit={handleSubmit} className="vote-form bento-card" style={{ padding: '2rem', overflow: 'visible', position: 'relative', zIndex: 50 }}>
             <div className="form-group">
               <strong>{t("vote.current_stop")}</strong>
-              {locationError ? (
+              {restoring ? (
+                <p role="status">{t("vote.restoring")}</p>
+              ) : locationError ? (
                 <div role="alert" style={{ border: "1px solid var(--danger)", borderRadius: 12, padding: "0.85rem" }}>
                   <strong><AlertTriangle size={16} aria-hidden="true" /> {t("ui.unverified")}</strong>
                   <p>{locationError}</p>
@@ -286,7 +290,7 @@ export default function VotePage({ historyOnly = false }: { historyOnly?: boolea
                   <p className="text-muted">Vote within 50 metres of your boarding stop. Your GPS accuracy must also fit within this range. We check again when you submit.</p>
                 </>
               )}
-              <button type="button" className="secondary-button" disabled={loading} onClick={() => setAttempt(n => n + 1)}>{t("ui.retry")}</button>
+              <button type="button" className="secondary-button" disabled={!token || loading} onClick={() => setAttempt(n => n + 1)}>{t("ui.retry")}</button>
             </div>
 
             <div className="form-group">
@@ -295,6 +299,7 @@ export default function VotePage({ historyOnly = false }: { historyOnly?: boolea
                 label={t("vote.destination")}
                 value={destination}
                 kind="stop"
+                remember={!!token}
                 placeholder="e.g. Marathahalli"
                 onChange={setDestination}
               />
@@ -328,7 +333,7 @@ export default function VotePage({ historyOnly = false }: { historyOnly?: boolea
 
             {/* Generously Spaced Submit Vote Button */}
             <div style={{ marginTop: '2rem', paddingTop: '0.5rem', display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
-              <button type="submit" className="bento-btn vote-action" disabled={loading || !boarding}>
+              <button type="submit" className="bento-btn vote-action" disabled={!token || loading || !boarding}>
                 {loading ? <Loader2 className="animate-spin" size={20} /> : <Vote size={20} />}
                 <span>{loading ? t("vote.submitting") : t("nav.vote")}</span>
               </button>

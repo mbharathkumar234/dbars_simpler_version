@@ -21,9 +21,8 @@ import Navbar from "./components/Navbar";
 function ProtectedRoute({ children, roles }: { children: React.ReactNode; roles?: string[] }) {
   const { user, loading, isAuthenticated } = useAuth();
 
-  const location = useLocation();
   if (loading) return <div className="page-loader">Loading...</div>;
-  if (!isAuthenticated) return <Navigate to="/login" replace state={location.pathname === "/vote" ? { vote: true, destination: location.state?.destination } : null} />;
+  if (!isAuthenticated) return <Navigate to="/login" replace />;
   if (roles && user && !roles.includes(user.role)) return <Navigate to="/dashboard" />;
 
   return <>{children}</>;
@@ -37,6 +36,15 @@ function DashboardRouter() {
 
   // default fallback is the commuter view
   return <CommuterDashboard />;
+}
+
+// Keep the draft mounted while the server verifies a returning commuter.
+function VoteEntry() {
+  const { token, loading, user } = useAuth();
+  const { state } = useLocation();
+  if (loading && token) return <VotePage />;
+  if (!user) return <Navigate replace to="/login" state={{ vote: true, destination: state?.destination }} />;
+  return user.role === "commuter" ? <VotePage /> : <Navigate replace to="/dashboard" />;
 }
 
 function AppRoutes() {
@@ -62,7 +70,7 @@ function AppRoutes() {
           {/* Commuter routes - basic stuff */}
           <Route path="/dashboard" element={<ProtectedRoute><DashboardRouter /></ProtectedRoute>} />
           <Route path="/requests" element={<ProtectedRoute roles={["commuter"]}><VotePage key="history" historyOnly /></ProtectedRoute>} />
-          <Route path="/vote" element={<ProtectedRoute roles={["commuter"]}><VotePage /></ProtectedRoute>} />
+          <Route path="/vote" element={<VoteEntry />} />
           <Route path="/predict" element={<PredictPage />} />
 
           {/* Back-office admin views — admin only */}

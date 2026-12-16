@@ -30,7 +30,7 @@ export default defineConfig({
     },
     generateBundle(_, bundle) {
       const files = Object.keys(bundle).filter(path =>
-        /^assets\/.*\.(css|js)$/.test(path) && !/Dashboard|VotePage|SharedTripView/.test(path)
+        /^assets\/.*\.(css|js)$/.test(path) && !/Dashboard|SharedTripView/.test(path)
       );
       const source = readFileSync("src/sw.js", "utf8").replace("__PUBLIC_FILES__", JSON.stringify(files));
       this.emitFile({ type: "asset", fileName: "sw.js", source });

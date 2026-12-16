@@ -71,6 +71,7 @@
     "forgot": "Forgot password?"
   },
   "vote": {
+    "restoring": "Checking your sign-in. You can choose your destination and time now.",
     "title": "Vote for Route",
     "subtitle": "Help shape the BMTC network by telling us where you need buses the most",
     "current_stop": "Where are you?",

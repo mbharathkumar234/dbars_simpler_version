@@ -17,6 +17,9 @@ self.addEventListener("fetch", event => {
   if (files.includes(url.pathname.slice(1))) {
     event.respondWith(caches.match(req).then(hit => hit || fetch(req)));
   } else if (req.mode === "navigate" && ["/", "/predict", "/vote", "/login"].includes(url.pathname)) {
-    event.respondWith(fetch(req).catch(() => caches.match(url.pathname === "/vote" ? "/offline.html" : "/index.html")));
+    // Serve HTML and its hashed chunks from the same installed release.
+    // The browser checks for a new worker independently of this navigation.
+    const shell = url.pathname === "/vote" && !self.navigator.onLine ? "/offline.html" : "/index.html";
+    event.respondWith(caches.match(shell, { cacheName: version }).then(hit => hit || fetch(req)));
   }
 });
