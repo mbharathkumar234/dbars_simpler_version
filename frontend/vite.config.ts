@@ -29,6 +29,8 @@ export default defineConfig({
       }];
     },
     generateBundle(_, bundle) {
+      // Keep the old URL for existing clients. Render serves .json with a JSON MIME type.
+      this.emitFile({ type: "asset", fileName: "manifest.webmanifest", source: readFileSync("public/manifest.json") });
       const files = Object.keys(bundle).filter(path =>
         /^assets\/.*\.(css|js)$/.test(path) && !/Dashboard|SharedTripView/.test(path)
       );

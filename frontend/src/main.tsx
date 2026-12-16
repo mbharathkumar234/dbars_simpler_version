@@ -11,7 +11,7 @@ import { browserOnly } from "./components/InstallGuide";
 if (!browserOnly) {
   const manifest = document.createElement("link");
   manifest.rel = "manifest";
-  manifest.href = "/manifest.webmanifest";
+  manifest.href = "/manifest.json";
   document.head.appendChild(manifest);
 }
 

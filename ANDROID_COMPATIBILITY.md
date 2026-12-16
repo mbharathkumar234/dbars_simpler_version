@@ -1,6 +1,6 @@
 # Android compatibility
 
-DBARS provides a web manifest and service worker. Its start URL and app ID are /vote. The browser decides whether to create a shortcut or request a packaged web app. [Samsung Internet can create a WebAPK on Samsung devices](https://web.dev/learn/pwa/installation). The browser controls package generation. DBARS cannot change its Android target API through web manifest fields.
+DBARS provides a web manifest and service worker. Its start URL and app ID are /vote. The primary manifest is /manifest.json because the static host returns a binary MIME type for .webmanifest. The build retains the legacy URL for existing clients. The browser decides whether to create a shortcut or request a packaged web app. [Samsung Internet can create a WebAPK on Samsung devices](https://web.dev/learn/pwa/installation). The browser controls package generation. DBARS cannot change its Android target API through web manifest fields.
 
 ## Samsung Galaxy F16
 

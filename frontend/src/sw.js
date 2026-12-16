@@ -3,7 +3,7 @@ const files = __PUBLIC_FILES__;
 const prefix = "dbars-search-";
 const version = prefix + files.find(file => file.startsWith("assets/index-") && file.endsWith(".js"));
 self.addEventListener("install", event => {
-  event.waitUntil(caches.open(version).then(cache => cache.addAll(["/offline.html", "/index.html", "/manifest.webmanifest", "/bus-192.png", "/bus-512.png", "/bus-maskable-192.png", "/bus-maskable-512.png", "/bus.svg", "/bus-180.png", ...files])));
+  event.waitUntil(caches.open(version).then(cache => cache.addAll(["/offline.html", "/index.html", "/manifest.json", "/bus-192.png", "/bus-512.png", "/bus-maskable-192.png", "/bus-maskable-512.png", "/bus.svg", "/bus-180.png", ...files])));
 });
 self.addEventListener("activate", event => {
   event.waitUntil(caches.keys().then(keys => Promise.all(

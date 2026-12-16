@@ -13,4 +13,6 @@ Baseline release 456acde. Run npm ci and npm run bundle in frontend after genera
 | Android 10 through 17 device matrix, device reboot, overnight and 15-minute cold launch | UNTESTED in this release |
 | Real OAuth, OTP delivery, phone GPS and production vote writes | UNTESTED in this release |
 
+The first live check found a binary content type on the legacy manifest. Check /manifest.json for application/json and compare its contents with /manifest.webmanifest on every release.
+
 Browser emulation exercises the website code. It cannot reproduce Play Protect package validation. CI and deployment status are tracked against the release commit.
