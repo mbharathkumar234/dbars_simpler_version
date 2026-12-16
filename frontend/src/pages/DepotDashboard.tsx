@@ -52,8 +52,6 @@ export default function DepotDashboard() {
     }
   };
 
-  if (loading) return <div className="page-container"><div className="page-loader">{t("common.loading")}</div></div>;
-
   return (
     <div className="page-container">
       <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="depot-page">
@@ -82,6 +80,7 @@ export default function DepotDashboard() {
         <ScenarioConsole token={token} />
 
         {/* Dispatch Recommendations, built from real commuter votes */}
+        {loading && <p role="status">{t("common.loading")}</p>}
         {dispatchData && (
           <div className="bento-card" style={{ padding: '1.75rem', marginTop: '2rem', marginBottom: '2rem', background: 'var(--surface-glass)', backdropFilter: 'blur(16px)', border: '1px solid var(--line-strong)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem', flexWrap: 'wrap', gap: '1rem' }}>

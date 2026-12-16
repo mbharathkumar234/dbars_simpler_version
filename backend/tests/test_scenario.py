@@ -241,17 +241,31 @@ def test_route_typeahead(client):
 
 @pytest.mark.asyncio
 async def test_published_snapshot_matches_scenario(tmp_path, monkeypatch):
+    import json
     from app.services import blocking_service as service
 
     monkeypatch.delenv("DBARS_PLAN_DIR", raising=False)
     change = ScenarioChange("375-D", ACTION_SET_HEADWAY, 480, 600, headway_minutes=5)
-    expected = await service.BlockingPlanService().run_scenario(change)
+    cases = [
+        change,
+        ScenarioChange("25-A", ACTION_ADD_TRIPS, 480, 600, trips=3),
+        ScenarioChange("250", ACTION_REMOVE_TRIPS, 480, 600),
+        ScenarioChange("375-D", ACTION_SET_HEADWAY, 480, 600, headway_minutes=7, direction_id=0),
+    ]
+    planner = service.BlockingPlanService()
+    expected = [await planner.run_scenario(case) for case in cases]
     service.build_snapshot(tmp_path)
     monkeypatch.setenv("DBARS_PLAN_DIR", str(tmp_path))
     monkeypatch.setattr(service, "_build_engine", lambda *_: pytest.fail("rebuilt network"))
     snapshot = service.BlockingPlanService()
     assert (await snapshot.get_plan())["network"]["trips"] > 0
     assert "375-D" in await snapshot.known_routes("375-D")
-    assert await snapshot.run_scenario(change) == expected
+    assert [await snapshot.run_scenario(case) for case in cases] == expected
+    preset = snapshot._defaults["375-D"]
+    preset.parent.mkdir()
+    preset.write_text(json.dumps(expected[0]), encoding="utf8")
+    assert await snapshot.run_scenario(cases[-1]) == expected[-1]
+    monkeypatch.setattr(service, "_snapshot_scenario", lambda *_: pytest.fail("recomputed preset"))
+    assert await snapshot.run_scenario(change) == expected[0]
     with pytest.raises(LookupError):
         await snapshot.run_scenario(ScenarioChange("unknown", ACTION_REMOVE_TRIPS, 480, 600))

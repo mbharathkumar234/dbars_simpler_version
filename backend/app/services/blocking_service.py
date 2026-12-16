@@ -18,6 +18,7 @@ import json
 import logging
 import os
 from dataclasses import asdict
+from functools import lru_cache
 from pathlib import Path
 import time
 from typing import Any
@@ -29,6 +30,7 @@ from app.ml.blocking import (
     BlockingParameters,
     RouteBlocking,
     ScenarioChange,
+    Trip,
     apply_scenario,
     format_clock,
     load_depots,
@@ -183,6 +185,10 @@ def _depot_metrics(
 ) -> dict[str, Any]:
     """Block one depot's routes and report what an operations manager asks for."""
     scheduled = engine.all_trips(routes)
+    return _trip_metrics(engine, scheduled, parameters, depot)
+
+
+def _trip_metrics(engine: BlockingEngine, scheduled: list[Trip], parameters: BlockingParameters, depot) -> dict[str, Any]:
     blocks = engine.chain_blocks(scheduled)
     engine.apply_dead_km(blocks, depot)
     trips = sum(len(block.trips) for block in blocks)
@@ -211,6 +217,7 @@ def run_scenario(
     parameters: BlockingParameters,
     dead_km_is_stated: bool = False,
     baseline: dict | None = None,
+    scheduled: list[Trip] | None = None,
 ) -> dict[str, Any]:
     """Re-block one depot with and without a timetable change.
 
@@ -223,7 +230,15 @@ def run_scenario(
     changed_routes, summary = apply_scenario(depot_routes, change)
     if not summary["route_directions_changed"]:
         raise LookupError(change.route_number)
-    after = _depot_metrics(engine, changed_routes, parameters, depot)
+    if scheduled is None:
+        after = _depot_metrics(engine, changed_routes, parameters, depot)
+    else:
+        # Replace both directions together. apply_scenario preserves any excluded direction.
+        target = change.route_number.strip().casefold()
+        trips = [t for t in scheduled if t.route_number.strip().casefold() != target]
+        trips.extend(engine.all_trips(changed_routes))
+        trips.sort(key=lambda trip: (trip.depart_minute, trip.route_number, trip.direction_id))
+        after = _trip_metrics(engine, trips, parameters, depot)
 
     # Dead km is measured from the depot's coordinates, so it is only as real
     # as the route-to-depot assignment underneath it. Where that assignment was
@@ -305,7 +320,11 @@ def run_scenario(
     }
 
 
-def build_snapshot(folder: Path) -> None:
+def _console_default(name: str) -> ScenarioChange:
+    return ScenarioChange(name, "set_headway", 480, 600, headway_minutes=5)
+
+
+def build_snapshot(folder: Path, *, include_defaults: bool = False) -> None:
     """Bundle only public timetable data. Docker rebuilds it with the code and dataset."""
     folder.mkdir(exist_ok=True)
     (folder / "plan.json").write_text(json.dumps(compute_plan()), encoding="utf8")
@@ -323,6 +342,8 @@ def build_snapshot(folder: Path) -> None:
             "stated": key in context["depots_with_stated_routes"],
             "baseline": baseline,
             "routes": [],
+            "trips": [[t.route_number, t.direction_id, t.depart_minute, t.arrive_minute, t.origin, t.destination, t.revenue_km]
+                      for t in engine.all_trips(routes)],
         }
         for route in routes:
             index[route.route_number] = number
@@ -332,11 +353,29 @@ def build_snapshot(folder: Path) -> None:
             data["routes"].append([fields, engine.route_length_km(route)])
         (folder / f"{number}.json").write_text(json.dumps(data), encoding="utf8")
     (folder / "index.json").write_text(json.dumps(index), encoding="utf8")
+    if include_defaults:
+        # Numeric filenames keep route labels out of filesystem paths.
+        defaults = folder / "defaults"
+        defaults.mkdir(exist_ok=True)
+        for ordinal, (name, number) in enumerate(index.items()):
+            result = _snapshot_scenario(folder / f"{number}.json", _console_default(name))
+            (defaults / f"{ordinal}.json").write_text(json.dumps(result), encoding="utf8")
+
+
+@lru_cache(maxsize=4)
+def _snapshot_data(path: Path) -> dict:
+    # Snapshots are immutable for the lifetime of this deployment.
+    data = json.loads(path.read_text(encoding="utf8"))
+    data["trips"] = [Trip(*row) for row in data["trips"]]
+    return data
 
 
 def _snapshot_scenario(path: Path, change: ScenarioChange) -> dict:
-    data = json.loads(path.read_text(encoding="utf8"))
-    routes = [RouteRecord(**fields) for fields, _ in data["routes"]]
+    data = _snapshot_data(path)
+    target = change.route_number.strip().casefold()
+    affected = [(fields, length) for fields, length in data["routes"]
+                if fields["route_number"].strip().casefold() == target]
+    routes = [RouteRecord(**fields) for fields, _ in affected]
     depot = Depot(**data["depot"]) if data["depot"] else None
     distance = GoogleMapsDistanceService(
         settings.artifact_dir / "google_distance_cache.json", api_key="",
@@ -347,9 +386,9 @@ def _snapshot_scenario(path: Path, change: ScenarioChange) -> dict:
     engine._point_cache.update(data["points"])
     neighbours = data["neighbours"]
     engine._neighbour_cache[tuple(sorted(neighbours))] = neighbours
-    for route, (_, length) in zip(routes, data["routes"]):
+    for route, (_, length) in zip(routes, affected):
         engine._geometry_cache[route.route_number, route.direction_id] = length
-    return run_scenario(engine, routes, depot, change, engine.parameters, data["stated"], data["baseline"])
+    return run_scenario(engine, routes, depot, change, engine.parameters, data["stated"], data["baseline"], data["trips"])
 
 
 class BlockingPlanService:
@@ -359,6 +398,8 @@ class BlockingPlanService:
         if self._folder:
             index = json.loads((self._folder / "index.json").read_text(encoding="utf8"))
             self._names = sorted(index)
+            self._defaults = {name: self._folder / "defaults" / f"{n}.json"
+                              for n, name in enumerate(index)}
             self._files = {name.casefold(): self._folder / f"{i}.json" for name, i in index.items()}
         self._plan: dict[str, Any] | None = None
         self._context: dict[str, Any] | None = None
@@ -391,6 +432,9 @@ class BlockingPlanService:
             path = self._files.get(change.route_number.strip().casefold())
             if path is None:
                 raise LookupError(change.route_number)
+            preset = self._defaults.get(change.route_number)
+            if preset and change == _console_default(change.route_number) and preset.is_file():
+                return json.loads(preset.read_text(encoding="utf8"))
             # Keep simultaneous depot requests within the free instance memory budget.
             async with self._scenario_lock:
                 return await asyncio.to_thread(_snapshot_scenario, path, change)

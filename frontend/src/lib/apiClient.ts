@@ -39,3 +39,21 @@ export function loginOptions() {
     })
     .finally(() => { pendingOptions = undefined; });
 }
+
+// Overlap session restoration with the protected plan request on a depot reload.
+let pendingPlan: { token: string; request: Promise<any> } | undefined;
+
+export function blockingPlan(token: string) {
+  if (pendingPlan?.token === token) return pendingPlan.request;
+  const request = apiFetch("/depot/blocking-plan", { headers: { Authorization: `Bearer ${token}` } })
+    .then(response => {
+      if (!response.ok) throw new Error("Could not load the blocking plan.");
+      return response.json();
+    });
+  pendingPlan = { token, request };
+  const clear = () => {
+    if (pendingPlan?.request === request) pendingPlan = undefined;
+  };
+  request.then(() => window.setTimeout(clear, 5000), clear);
+  return request;
+}

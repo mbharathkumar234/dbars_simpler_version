@@ -32,7 +32,7 @@ COPY backend/app backend/app
 COPY dataset dataset
 COPY --from=search /catalogue/routes.jsonl /srv/routes.jsonl
 ENV DATASET_PATH=/srv/routes.jsonl
-RUN PYTHONPATH=/srv/backend python -c "from pathlib import Path; from app.services.blocking_service import build_snapshot; build_snapshot(Path('/srv/plans'))"
+RUN PYTHONPATH=/srv/backend python -c "from pathlib import Path; from app.services.blocking_service import build_snapshot; build_snapshot(Path('/srv/plans'), include_defaults=True)"
 ENV DBARS_PLAN_DIR=/srv/plans
 COPY deployment/site.py deployment/site.py
 COPY --from=frontend /build/dist frontend/dist

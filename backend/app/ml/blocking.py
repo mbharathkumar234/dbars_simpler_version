@@ -37,6 +37,7 @@ from __future__ import annotations
 import math
 import re
 from collections import defaultdict
+from heapq import heappop, heappush
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
@@ -544,6 +545,8 @@ class BlockingEngine:
                 continue
             directions[route.direction_id] = length
             duration = self.running_time_minutes(route, length)
+            origin = normalize_text(route.stops[0])
+            destination = normalize_text(route.stops[-1])
             for clock in route.trip_list:
                 depart = parse_clock(clock)
                 if depart is None:
@@ -554,8 +557,8 @@ class BlockingEngine:
                         direction_id=route.direction_id,
                         depart_minute=depart,
                         arrive_minute=depart + duration,
-                        origin=normalize_text(route.stops[0]),
-                        destination=normalize_text(route.stops[-1]),
+                        origin=origin,
+                        destination=destination,
                         revenue_km=length,
                     )
                 )
@@ -571,14 +574,14 @@ class BlockingEngine:
         greedy result so the output states whether it is provably optimal
         rather than merely the best this heuristic found.
         """
-        events: list[tuple[int, int]] = []
+        # Arrivals release buses before departures in the same minute.
+        events: dict[int, int] = defaultdict(int)
         for trip in trips:
-            events.append((trip.depart_minute, 1))
-            events.append((trip.arrive_minute, -1))
-        events.sort(key=lambda e: (e[0], e[1]))
+            events[trip.depart_minute] += 1
+            events[trip.arrive_minute] -= 1
         current = peak = 0
-        for _, delta in events:
-            current += delta
+        for minute in sorted(events):
+            current += events[minute]
             peak = max(peak, current)
         return peak
 
@@ -598,14 +601,14 @@ class BlockingEngine:
         kilometres we want counted.
         """
         blocks: list[Block] = []
-        # available[terminal] -> list of (free_at_minute, block)
-        available: dict[str, list[tuple[int, Block]]] = defaultdict(list)
+        # Insertion order preserves the original stable tie-break for equal arrivals.
+        available: dict[str, list[tuple[int, int, Block]]] = defaultdict(list)
         cap = self.parameters.max_terminal_idle_minutes
         layover = self.parameters.layover_minutes
         neighbours = self._terminal_neighbours(trips)
         speed = self.parameters.average_speed_kmph
 
-        for trip in trips:
+        for sequence, trip in enumerate(trips):
             chosen: Block | None = None
             deadhead = 0.0
             # Same terminal first (free), then progressively further ones.
@@ -615,30 +618,10 @@ class BlockingEngine:
                     continue
                 travel = int(round((distance_km / speed) * 60)) if distance_km else 0
                 if cap is not None:
-                    # A bus that has now been standing longer than the cap has
-                    # gone back to its depot; drop it from the pool entirely.
-                    # Leaving it in was a real bug: it could never satisfy the
-                    # cap again, so it lingered forever, was never reused, and
-                    # its block ended after one or two trips -- which is what
-                    # inflated the fleet to roughly double the plausible size.
-                    stale = [
-                        entry for entry in pool
-                        if trip.depart_minute - entry[0] > cap
-                    ]
-                    for entry in stale:
-                        pool.remove(entry)
-
-                ready = [
-                    (free_at, block)
-                    for free_at, block in pool
-                    if free_at + layover + travel <= trip.depart_minute
-                ]
-                if ready:
-                    # Longest-waiting bus goes first, so terminals turn over
-                    # instead of one bus absorbing every trip.
-                    ready.sort(key=lambda item: item[0])
-                    free_at, chosen = ready[0]
-                    pool.remove((free_at, chosen))
+                    while pool and trip.depart_minute - pool[0][0] > cap:
+                        heappop(pool)
+                if pool and pool[0][0] + layover + travel <= trip.depart_minute:
+                    _, _, chosen = heappop(pool)
                     deadhead = distance_km
                     break
             if chosen is None:
@@ -647,7 +630,7 @@ class BlockingEngine:
             elif deadhead:
                 chosen.deadhead_km += deadhead
             chosen.trips.append(trip)
-            available[trip.destination].append((trip.arrive_minute, chosen))
+            heappush(available[trip.destination], (trip.arrive_minute, sequence, chosen))
 
         return blocks
 

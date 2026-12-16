@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Layers, Check, X, Info, RefreshCw } from "lucide-react";
-import { apiFetch } from "../lib/apiClient";
+import { apiFetch, blockingPlan } from "../lib/apiClient";
 
 /**
  * Vehicle blocking plan — the operator-facing panel.
@@ -56,8 +56,7 @@ export default function BlockingPanel({ token }: { token: string | null }) {
   useEffect(() => {
     if (!token) return;
     setLoading(true);
-    apiFetch(`/depot/blocking-plan`, { headers: { Authorization: `Bearer ${token}` } })
-      .then(async (r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+    blockingPlan(token)
       .then((data) => {
         setPlan(data);
         if (data?.depots?.length) setDepotKey(data.depots[0].key);
