@@ -397,17 +397,25 @@ with sync_playwright() as engine:
     page.add_init_script("""window.SpeechRecognition = class {
       start() {
         if (!window.voiceWorks) throw new Error("unavailable");
-        this.onresult({results:[[{transcript:"From Silk Board to Marada Halle."}]]})
+        this.onresult({results:[[{transcript:window.voiceWorks}]]})
       }
       abort() {}
     }""")
     page.goto(base + "/predict")
-    mic = page.get_by_role("button", name="Search by voice")
+    mics = page.locator(".predict-form .voice-btn")
+    mics.first.wait_for()
+    assert mics.count() == 2
+    mic = mics.first
     mic.click()
-    page.get_by_text("Use on-device speech").wait_for()
-    page.locator(".voice-dialog").get_by_text("Cancel").click()
-    page.evaluate("window.voiceWorks = true")
-    mic.click()
+    page.locator(".voice-dialog[open]").get_by_text("Use on-device speech").wait_for()
+    page.locator(".voice-dialog[open]").get_by_text("Cancel").click()
+    for i, (phrase, expected) in enumerate([("Silk Board", "Central Silk Board"), ("ಮಾರತಹಳ್ಳಿ", "Marathahalli")]):
+        page.evaluate("phrase => window.voiceWorks = phrase", phrase)
+        mics.nth(i).click()
+        assert not page.locator(".predict-form input").nth(i).input_value()
+        matches = page.locator(".voice-dialog[open] .voice-match")
+        assert matches.first.text_content() == expected
+        matches.first.click()
     assert page.get_by_placeholder("Kempegowda Bus Station").input_value() == "Central Silk Board"
     assert page.get_by_placeholder("Marathahalli", exact=True).input_value() == "Marathahalli"
     for start, end in [

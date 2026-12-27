@@ -73,3 +73,61 @@ export function spokenStop(text: string) {
   const matches = names.filter(item => spokenKey(item.key) === key);
   return matches.length === 1 ? matches[0].value : stop;
 }
+
+// Normalize spoken forms only. Preserve the timetable spelling on selection.
+const landmarks: Record<string, string> = {
+  "ಮೆಜೆಸ್ಟಿಕ್": "majestic", "ಮೆಜಸ್ಟಿಕ್": "majestic", "ಬಿಟಿಎಂ": "btm", "ಕೆಬಿಎಸ್": "kbs",
+  "ಸಿಲ್ಕ್": "silk", "ಬೋರ್ಡ್": "board", "ಎಲೆಕ್ಟ್ರಾನಿಕ್": "electronic", "ಸಿಟಿ": "city",
+  "ಕಾಲೇಜು": "college", "ಕಾಲೇಜ್": "college", "ವಾಟರ್": "water", "ಟ್ಯಾಂಕ್": "tank",
+  "ಲೇಔಟ್": "layout", "ಮೆಟ್ರೋ": "metro", "ರೈಲ್ವೆ": "railway", "ಸ್ಟೇಷನ್": "station",
+  "ಬಸ್": "bus", "ನಿಲ್ದಾಣ": "station", "ಸರ್ಕಲ್": "circle", "ರಸ್ತೆ": "road", "ರೋಡ್": "road",
+  "ಮಾರ್ಕೆಟ್": "market", "ಆಸ್ಪತ್ರೆ": "hospital", "ಬೃಂದಾವನ": "brundavana", "ಪೀಣ್ಯ": "peenya",
+};
+const consonants = "ಕಖಗಘಙಚಛಜಝಞಟಠಡಢಣತಥದಧನಪಫಬಭಮಯರಲವಶಷಸಹಳ";
+const latin = "k kh g gh ng ch ch j j ny t th d dh n t th d dh n p ph b bh m y r l v sh sh s h l".split(" ");
+const vowels: Record<string, string> = {
+  "ಾ":"a","ಿ":"i","ೀ":"ee","ು":"u","ೂ":"oo","ೃ":"ru","ೆ":"e","ೇ":"e","ೈ":"ai","ೊ":"o","ೋ":"o","ೌ":"au","್":"",
+  "ಅ":"a","ಆ":"a","ಇ":"i","ಈ":"ee","ಉ":"u","ಊ":"oo","ಎ":"e","ಏ":"e","ಐ":"ai","ಒ":"o","ಓ":"o","ಔ":"au","ಂ":"n",
+};
+function romanize(word: string) {
+  if (landmarks[word]) return landmarks[word];
+  let result = "";
+  for (let i = 0; i < word.length; i++) {
+    const c = latin[consonants.indexOf(word[i])];
+    if (!c) result += vowels[word[i]] ?? word[i];
+    else result += c + (/[ಾ-ೌ್]/.test(word[i+1] ?? "") ? "" : "a");
+  }
+  return result;
+}
+
+function soundKey(text: string) {
+  return spokenKey(text).replace(/w/g,"v").replace(/ph/g,"f").replace(/ck|c(?=[aou])/g,"k")
+    .replace(/ee|y/g,"i").replace(/oo/g,"u").replace(/([a-z])\1+/g,"$1").replace(/a$/, "");
+}
+
+let vocabulary: { value: string; key: string }[] | undefined;
+export function spokenCandidates(alternatives: string[]) {
+  vocabulary ??= names.map(({ value }) => ({ value, key: soundKey(value) }));
+  const scores = new Map<string, number>();
+  alternatives.slice(0, 3).forEach((raw, rank) => {
+    const text = raw.normalize().replace(/[\u0c80-\u0cff]+/g, romanize).trim();
+    const score = (name: string, n: number) => scores.set(name, Math.max(scores.get(name) ?? 0, n - rank * .04));
+    const exact = spokenStop(text);
+    if (ids.has(exact)) score(exact, 1);
+    for (const item of suggestStops(text)) score(item.value, item.score * .88);
+    const query = soundKey(text);
+    if (query.length < 3 || query.length > 80) return;
+    // Character pairs tolerate small pronunciation differences anywhere in a name.
+    const pairs = new Set(Array.from({length: query.length - 1}, (_, i) => query.slice(i, i+2)));
+    for (const {value, key} of vocabulary!) {
+      if (key === query) score(value, .98);
+      else if (key.length >= query.length * .6 && key.length <= query.length * 1.6) {
+        let hits = 0;
+        for (let i = 1; i < key.length; i++) if (pairs.has(key.slice(i-1, i+1))) hits++;
+        const similarity = 2 * Math.min(hits, pairs.size) / (key.length + query.length - 2);
+        if (similarity >= .52) score(value, similarity * .92);
+      }
+    }
+  });
+  return [...scores].sort((a,b) => b[1]-a[1]).slice(0,3).map(([value]) => value);
+}

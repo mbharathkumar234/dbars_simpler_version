@@ -13,16 +13,21 @@ if (env.backends.onnx.wasm) {
 env.allowLocalModels = false;
 env.useBrowserCache = true;
 
+const loadModel = () => pipeline("automatic-speech-recognition", "Xenova/whisper-tiny", {
+  device: "wasm",
+  dtype: "q8",
+  revision: "5332fcc35e32a33b86612b9a57a89be7906102b1",
+});
+let model: ReturnType<typeof loadModel> | undefined;
+
 self.onmessage = async ({ data }) => {
   try {
-    const transcribe = await pipeline("automatic-speech-recognition", "Xenova/whisper-tiny", {
-      device: "wasm",
-      dtype: "q8",
-      revision: "5332fcc35e32a33b86612b9a57a89be7906102b1",
-    });
+    const transcribe = await (model ??= loadModel());
     self.postMessage({ status: "transcribing" });
     const result = await transcribe(data.audio, {
-      language: data.lang, task: "transcribe", max_new_tokens: 48,
+      language: data.lang,
+      task: "transcribe",
+      max_new_tokens: data.single ? 20 : 48,
     });
     self.postMessage({ text: (Array.isArray(result) ? result[0] : result).text.trim() });
   } catch {

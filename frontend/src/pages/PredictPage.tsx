@@ -3,7 +3,7 @@ import { Vote as VoteIcon, TrainFront } from "lucide-react";
 import { lazy, Suspense, useRef, FormEvent, useState, useEffect } from "react";
 import { Link, useSearchParams, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import { ArrowLeft, ArrowRightLeft, Loader2, Mic, Search, Sparkles, Info, Clock, X, Users } from "lucide-react";
+import { ArrowLeft, ArrowRightLeft, Loader2, Search, Sparkles, Info, Clock, X, Users } from "lucide-react";
 import toast from "react-hot-toast";
 import { useLanguage } from "../contexts/LanguageContext";
 import { useAuth } from "../contexts/AuthContext";
@@ -11,10 +11,8 @@ import { AutocompleteInput } from "../components/AutocompleteInput";
 import { Disclosure } from "../components/Disclosure";
 import { NearestMetroPanel } from "../components/NearestMetroPanel";
 import { SafetyPanel } from "../components/SafetyPanel";
-import { VoiceButton } from "../components/VoiceButton";
-import { parseRouteQuery } from "../utils/parseRouteQuery";
 import { useSearchHistory } from "../hooks/useSearchHistory";
-import { selectedStop, spokenStop } from "../services/stopSearch";
+import { selectedStop } from "../services/stopSearch";
 import { previewRoutes, type BusLeg } from "../services/routePreview";
 import { api } from "../services/api";
 import { apiFetch } from "../lib/apiClient";
@@ -194,9 +192,6 @@ export default function PredictPage() {
   const navigate = useNavigate();
   const { history, addHistory, removeHistory, clearHistory } = useSearchHistory("bmtc_history_predict_routes");
   const { token, user } = useAuth();
-  // What speech recognition actually heard, shown back verbatim so a wrong
-  // transcription is visible rather than silently searched.
-  const [heard, setHeard] = useState("");
   const [crowding, setCrowding] = useState<{ status: string; crowding_level: string | null; report_count: number } | null>(null);
   const [submittingCrowding, setSubmittingCrowding] = useState(false);
 
@@ -248,9 +243,6 @@ export default function PredictPage() {
     }
   };
 
-  // Takes the stops as arguments rather than reading state, so a caller that
-  // has just set them can search immediately -- setState is async, and voice
-  // search would otherwise run against the previous pair.
   const searchId = useRef(0);
   const [preview, setPreview] = useState<BusLeg[][]>([]);
 
@@ -288,31 +280,6 @@ export default function PredictPage() {
     await runSearch(currentStop, destination);
   };
 
-  // Speech-to-text will not render Bengaluru stop names cleanly -- expect
-  // "Yeshawanthapura" and "Kottigepalya" to come back mangled. That is fine:
-  // planRoute() uses the local alias list and the
-  // backend's fuzzy resolver, which exist precisely to absorb this. What the
-  // user must never get is a silent reinterpretation, so whatever was heard is
-  // shown verbatim next to the result for them to check.
-  const handleTranscript = (transcript: string) => {
-    setHeard(transcript);
-    setError("");
-    const parsed = parseRouteQuery(transcript);
-    if (!parsed) {
-      // One stop only -- fill the origin and let them say or type the rest,
-      // rather than guessing at a destination.
-      resetSearch();
-      setCurrentStop(spokenStop(transcript));
-      setError(`Heard "${transcript}". Say both stops, for example "Silk Board to Marathahalli".`);
-      return;
-    }
-    const from = spokenStop(parsed.origin);
-    const to = spokenStop(parsed.destination);
-    setCurrentStop(from);
-    setDestination(to);
-    void runSearch(from, to);
-  };
-
   const swap = () => { resetSearch(); setCurrentStop(destination); setDestination(currentStop); };
 
   return (
@@ -341,26 +308,19 @@ export default function PredictPage() {
             <h1 className="bento-title" style={{ margin: 0 }}>{t("predict.title")}</h1>
             <p className="text-accent" style={{ margin: 0, fontSize: '0.9rem' }}>{t("predict.subtitle")}</p>
           </div>
-          <VoiceButton onTranscript={handleTranscript} />
         </div>
 
         {/* Search Input Box */}
         <form onSubmit={submit} className="predict-form bento-card" style={{ padding: '2rem', marginBottom: '2rem', overflow: 'visible', position: 'relative', zIndex: 50 }}>
           <div className="predict-inputs">
-            <AutocompleteInput label={t("predict.current_stop")} value={currentStop} kind="stop" placeholder="Kempegowda Bus Station" onChange={value => { resetSearch(); setCurrentStop(value); }} />
+            <AutocompleteInput voice label={t("predict.current_stop")} value={currentStop} kind="stop" placeholder="Kempegowda Bus Station" onChange={value => { resetSearch(); setCurrentStop(value); }} />
             <div style={{ display: 'flex', justifyContent: 'center', margin: '0 10px', alignSelf: 'flex-end', marginBottom: '4px' }}>
               <button type="button" onClick={swap} className="icon-button bento-btn" style={{ padding: '12px', minWidth: 'auto', height: 'auto', borderRadius: '50%', background: '#006e68', color: 'white', display: 'flex', alignItems: 'center', justifyContent: 'center' }} aria-label={t("ui.swap")} title={t("ui.swap")}>
                 <ArrowRightLeft size={18} />
               </button>
             </div>
-            <AutocompleteInput label={t("predict.destination")} value={destination} kind="stop" placeholder="Marathahalli" onChange={value => { resetSearch(); setDestination(value); }} />
+            <AutocompleteInput voice label={t("predict.destination")} value={destination} kind="stop" placeholder="Marathahalli" onChange={value => { resetSearch(); setDestination(value); }} />
           </div>
-          {heard && (
-            <p className="small-copy" style={{ margin: '0.5rem 0 0', display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <Mic size={13} className="text-accent" />
-              <span>Heard: “{heard}” — correct the stops above if that isn’t right.</span>
-            </p>
-          )}
           {error && !preview.length && <p className="error-text">{error}</p>}
           <button type="submit" className="bento-btn" style={{ width: '100%', display: 'flex', justifyContent: 'center', gap: '8px' }} disabled={loading}>
             {loading ? <Loader2 className="animate-spin" size={18} /> : <Search size={18} />}

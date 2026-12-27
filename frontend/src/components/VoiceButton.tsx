@@ -1,21 +1,24 @@
+import { spokenCandidates } from "../services/stopSearch";
 import { Mic, MicOff } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useLanguage, type Language } from "../contexts/LanguageContext";
 
 type Props = {
+  field?: string;
   onTranscript: (value: string) => void;
 };
 
 type RecognitionErrorEvent = { error: string };
 
 type SpeechRecognitionInstance = {
+  maxAlternatives: number;
   continuous: boolean;
   interimResults: boolean;
   lang: string;
   start: () => void;
   stop: () => void;
   abort: () => void;
-  onresult: ((event: { results: { [index: number]: { [index: number]: { transcript: string } } } }) => void) | null;
+  onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
   onerror: ((event: RecognitionErrorEvent) => void) | null;
   onend: (() => void) | null;
 };
@@ -48,7 +51,7 @@ function messageForError(code: string): string {
     case "service-not-allowed":
       return "Microphone access was blocked. Allow it in your browser's site settings to search by voice.";
     case "no-speech":
-      return "Didn't catch anything. Tap the mic and say, for example, \"Silk Board to Marathahalli\".";
+      return "Didn't catch anything. Tap the mic and say the stop name again.";
     case "audio-capture":
       return "No microphone found. Check that one is connected and not in use by another app.";
     case "network":
@@ -60,8 +63,14 @@ function messageForError(code: string): string {
   }
 }
 
-export function VoiceButton({ onTranscript }: Props) {
+let preferredSpeech: Language | "auto" = "auto";
+
+export function VoiceButton({ field, onTranscript }: Props) {
   const { lang } = useLanguage();
+  const [language, setLanguage] = useState<Language | "auto">("auto");
+  const [matches, setMatches] = useState<string[]>([]);
+  const kn = lang === "kn";
+  const title = field ? (kn ? "ಧ್ವನಿ ಹುಡುಕಾಟ" : "Search by voice") + " — " + field : "Search by voice";
   const dialog = useRef<HTMLDialogElement>(null);
   const cancel = useRef<AbortController | null>(null);
   const stop = useRef<(() => void) | null>(null);
@@ -82,7 +91,8 @@ export function VoiceButton({ onTranscript }: Props) {
     setListening(false);
   }
 
-  function start(local: boolean) {
+  function start(local: boolean, choice = language) {
+    setMatches([]);
     finish();
     const controller = new AbortController();
     cancel.current = controller;
@@ -92,16 +102,23 @@ export function VoiceButton({ onTranscript }: Props) {
       finish();
       setStatus(message);
     };
-    const accept = (raw: string) => {
+    const accept = (raw: string, others: string[] = []) => {
       if (signal.aborted) return;
       const text = raw.trim();
       if (!text) return fail(messageForError("no-speech"));
       finish();
+      if (field) {
+        const options = spokenCandidates([text, ...others]);
+        setMatches(options);
+        const hint = options.length ? (kn ? "ನಿಲ್ದಾಣ ಆಯ್ಕೆಮಾಡಿ" : "Choose a stop") : (kn ? "ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ" : "No match. Try again or type the stop.");
+        setStatus("“" + text + "” · " + hint);
+        return;
+      }
       dialog.current?.close();
       onTranscript(text);
     };
     const capture = (end: () => void) => {
-      setStatus("Listening... Say two stops, for example Silk Board to Marathahalli.");
+      setStatus(field ? (kn ? "ಒಂದು ನಿಲ್ದಾಣದ ಹೆಸರು ಹೇಳಿ" : "Listening… Say one stop name.") : "Listening... Say two stops, for example Silk Board to Marathahalli.");
       setListening(true);
       stop.current = end;
     };
@@ -111,7 +128,7 @@ export function VoiceButton({ onTranscript }: Props) {
     signal.onabort = () => clearTimeout(timer);
     if (local) {
       setStatus("Allow microphone access to record up to 8 seconds.");
-      void recordSpeech(signal, capture, message => { setListening(false); setStatus(message); }, lang, accept, fail).catch(error =>
+      void recordSpeech(signal, capture, message => { setListening(false); setStatus(message); }, choice === "auto" ? lang : choice, !!field, accept, fail).catch(error =>
         fail(error.name === "NotAllowedError" ? messageForError("not-allowed") : messageForError("audio-capture")));
       return;
     }
@@ -120,8 +137,12 @@ export function VoiceButton({ onTranscript }: Props) {
       const recognizer = new Recognition();
       recognizer.continuous = false;
       recognizer.interimResults = false;
-      recognizer.lang = RECOGNITION_LANG[lang];
-      recognizer.onresult = event => accept(event.results[0]?.[0]?.transcript ?? "");
+      recognizer.lang = RECOGNITION_LANG[choice === "auto" ? lang : choice];
+      recognizer.maxAlternatives = 3;
+      recognizer.onresult = event => {
+        const [first, ...rest] = Array.from(event.results[0] ?? [], item => item.transcript);
+        accept(first ?? "", rest);
+      };
       recognizer.onerror = event => fail(messageForError(event.error) || "Listening stopped. Try again.");
       recognizer.onend = () => fail(messageForError("no-speech"));
       signal.addEventListener("abort", () => recognizer.abort());
@@ -134,39 +155,63 @@ export function VoiceButton({ onTranscript }: Props) {
 
   return (
     <>
-      <button type="button" className="voice-btn" aria-label="Search by voice" title="Search by voice"
+      <button type="button" className="voice-btn" aria-label={title} title={title}
         onClick={() => {
+          setMatches([]);
           dialog.current?.showModal();
-          if (Recognition) start(false);
+          if (field) setLanguage(preferredSpeech);
+          if (Recognition) start(false, field ? preferredSpeech : "auto");
           else setStatus("Browser speech recognition is unavailable.");
         }}>
         <Mic size={20} />
       </button>
       <dialog className="voice-dialog" ref={dialog} aria-label="Voice search" onClose={finish} onCancel={finish}>
-        <h2>Voice search</h2>
-        <p role="status">{status}</p>
+        <h2>{field || "Voice search"}</h2>
+        {field && <label>{kn ? "ಭಾಷೆ" : "Speech language"}
+          <select value={language} disabled={busy && deviceMode} onChange={event => {
+            const next = event.target.value as typeof language;
+            preferredSpeech = next;
+            setLanguage(next);
+            if (Recognition) start(false, next);
+          }}>
+            <option value="auto">{kn ? "ಆ್ಯಪ್ ಭಾಷೆ" : "App language"} ({RECOGNITION_LANG[lang]})</option>
+            <option value="en">English</option>
+            <option value="kn">ಕನ್ನಡ</option>
+          </select>
+        </label>}
+        <p role="status" className={listening ? "listening" : undefined}>{status}</p>
+        {matches.map(name => <button key={name} type="button" className="secondary-button voice-match"
+          onClick={() => { dialog.current?.close(); onTranscript(name); }}>{name}</button>)}
         {listening && <button type="button" className="primary-button" onClick={() => {
           setListening(false);
           setStatus("Converting speech to text...");
           stop.current?.();
-        }}><MicOff size={18} /> Finish speaking</button>}
-        {!busy && Recognition && <button type="button" className="primary-button" onClick={() => start(false)}>Try again</button>}
+        }}><MicOff size={18} /> {kn ? "ಮಾತು ಮುಗಿಸಿ" : "Finish speaking"}</button>}
+        {!busy && Recognition && <button type="button" className="primary-button" onClick={() => start(false)}>{kn ? "ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ" : "Try again"}</button>}
         {canRecord && (!busy || (listening && !deviceMode)) && <>
           <p>On-device speech uses Whisper. The first download is about 70 MB. Audio stays on this device.</p>
-          <button type="button" className="secondary-button" onClick={() => start(true)}>Use on-device speech</button>
+          <button type="button" className="secondary-button" onClick={() => start(true)}>{kn ? "ಈ ಸಾಧನದಲ್ಲಿ ಗುರುತಿಸಿ" : "Use on-device speech"}</button>
         </>}
         <button type="button" className="secondary-button" onClick={() => {
           finish();
           dialog.current?.close();
-        }}>Cancel</button>
+        }}>{kn ? "ರದ್ದುಮಾಡಿ" : "Cancel"}</button>
       </dialog>
     </>
   );
 }
 
+// Retain the loaded model across both fields, then release its memory.
+let cachedWorker: Worker | undefined;
+let idleTimer: number;
+function releaseWorker() {
+  cachedWorker?.terminate();
+  cachedWorker = undefined;
+}
+
 async function recordSpeech(
   signal: AbortSignal, capture: (end: () => void) => void, status: (message: string) => void,
-  lang: Language, accept: (text: string) => void, fail: (message: string) => void,
+  lang: Language, single: boolean, accept: (text: string) => void, fail: (message: string) => void,
 ) {
   const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
   const release = () => stream.getTracks().forEach(track => track.stop());
@@ -195,13 +240,19 @@ async function recordSpeech(
   const audio = (await new OfflineAudioContext(1, 1, 16000).decodeAudioData(buffer)).getChannelData(0);
   if (signal.aborted) return;
   if (!audio.some(sample => Math.abs(sample) > 0.01)) return fail(messageForError("no-speech"));
-  const worker = new Worker(new URL("./speech.worker.ts", import.meta.url), { type: "module" });
-  signal.addEventListener("abort", () => worker.terminate());
+  clearTimeout(idleTimer);
+  const worker = cachedWorker ??= new Worker(new URL("./speech.worker.ts", import.meta.url), { type: "module" });
+  signal.addEventListener("abort", releaseWorker);
   worker.onerror = () => fail("On-device speech could not load. Retry or type your stops.");
   worker.onmessage = ({ data }) => {
     if (data.error) fail(data.error);
     else if (data.status) status("Converting speech to text...");
-    else accept(data.text);
+    else {
+      signal.removeEventListener("abort", releaseWorker);
+      worker.onmessage = worker.onerror = null;
+      idleTimer = window.setTimeout(releaseWorker, 120000);
+      accept(data.text);
+    }
   };
-  worker.postMessage({ audio, lang }, [audio.buffer]);
+  worker.postMessage({ audio, lang, single }, [audio.buffer]);
 }

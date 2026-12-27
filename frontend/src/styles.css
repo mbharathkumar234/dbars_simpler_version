@@ -1961,3 +1961,13 @@ body:has(dialog[open]) .commuter-tabs { visibility:hidden; }
 .voice-dialog h2 { font-weight: 800; font-size: 1.25rem; }
 .voice-dialog p, .voice-dialog button { margin-top: .8rem; }
 .voice-dialog button { width: 100%; }
+
+.input-shell .voice-btn { position: absolute; right: 2px; z-index: 2; background: transparent; border: none; }
+.voice-dialog { max-height: 85dvh; overflow-y: auto; overflow-wrap: anywhere; }
+.voice-dialog select { margin: .4rem; padding: .5rem; color: inherit; background: var(--surface); border: 1px solid var(--line-strong); border-radius: .6rem; }
+.voice-dialog .voice-match { height: auto; white-space: normal; text-align: left; }
+.voice-dialog .listening::before { content: ""; display: inline-block; width: .7rem; height: .7rem; background: var(--brand); border-radius: 50%; margin-right: .5rem; }
+@media (prefers-reduced-motion: no-preference) {
+  .voice-dialog .listening::before { animation: listening 1s infinite alternate; }
+}
+@keyframes listening { to { opacity: .35; transform: scale(.7); } }

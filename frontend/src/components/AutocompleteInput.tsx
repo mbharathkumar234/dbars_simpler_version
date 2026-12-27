@@ -1,3 +1,4 @@
+import { VoiceButton } from "./VoiceButton";
 import { useLanguage } from "../contexts/LanguageContext";
 import { useId, useEffect, useMemo, useRef, useState } from "react";
 import { MapPin, Clock, X } from "lucide-react";
@@ -6,6 +7,7 @@ import { useSearchHistory } from "../hooks/useSearchHistory";
 
 type Props = {
   label: string;
+  voice?: boolean;
   value: string;
   kind: "stop" | "destination";
   placeholder: string;
@@ -14,7 +16,7 @@ type Props = {
   voting?: boolean;
 };
 
-export function AutocompleteInput({ label, value, kind, placeholder, onChange, remember = true, voting = false }: Props) {
+export function AutocompleteInput({ voice, label, value, kind, placeholder, onChange, remember = true, voting = false }: Props) {
   const { t } = useLanguage();
   const listId = useId();
   const [highlight, setHighlight] = useState(-1);
@@ -55,7 +57,7 @@ export function AutocompleteInput({ label, value, kind, placeholder, onChange, r
   return (
     <div className="input-shell" ref={wrapperRef} style={{ position: 'relative' }}>
       <label htmlFor={listId+"-input"} className="input-label">{label}</label>
-      <span className="relative flex items-center" style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+      <div className="relative flex items-center" style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
         <MapPin className="input-icon" size={17} style={{ position: 'absolute', left: '14px', zIndex: 1, pointerEvents: 'none', color: 'var(--brand)' }} />
         <input
           ref={inputRef} id={listId+"-input"} title={value}
@@ -87,7 +89,7 @@ export function AutocompleteInput({ label, value, kind, placeholder, onChange, r
             }
           }}
           className="smart-input"
-          style={{ paddingLeft: '44px', paddingRight: value ? '50px' : '14px' }}
+          style={{ paddingLeft: '44px', paddingRight: voice && value ? '94px' : value || voice ? '50px' : '14px' }}
           placeholder={placeholder}
           autoComplete="off"
         />
@@ -99,7 +101,7 @@ export function AutocompleteInput({ label, value, kind, placeholder, onChange, r
             aria-label={t("ui.clear") + " " + label}
             style={{
               position: 'absolute',
-              right: '2px', width: 44, height: 44,
+              right: voice ? '46px' : '2px', width: 44, height: 44,
               background: 'none',
               border: 'none',
               cursor: 'pointer',
@@ -118,7 +120,8 @@ export function AutocompleteInput({ label, value, kind, placeholder, onChange, r
             <X size={15} />
           </button>
         )}
-      </span>
+        {voice && <VoiceButton field={label} onTranscript={selectItem} />}
+      </div>
 
       {/* Autocomplete suggestions */}
       {open && items.length > 0 && value.trim().length > 0 && (
