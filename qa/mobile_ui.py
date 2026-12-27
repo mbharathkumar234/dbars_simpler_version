@@ -52,6 +52,12 @@ def serve(route):
         "users": [],
         "otp": True,
     }
+    if p == "/votes/boarding-stop" and r.post_data_json["latitude"] == 12:
+        return route.fulfill(status=422, headers=headers, json={
+            "detail": "Voting is allowed, within 50 meter radius of bus stop",
+            "nearby_stops": [{"name": "First stop", "distance_m": 180},
+                             {"name": "Second stop", "distance_m": 1240}],
+        })
     if p == "/votes/boarding-stop":
         data = {"current_stop": "Sapthagiri College", "stop_id": "fixture"}
     if p == "/predict" and preview_only:
@@ -305,7 +311,29 @@ with sync_playwright() as engine:
                 assert page.locator("input[type=time]").count() == 1
                 page.get_by_role("button", name="Cancel", exact=True).click()
         if path == "vote":
-            assert "Location access denied" in page.locator("main").inner_text()
+            help_box = page.locator("dialog.location-help")
+            help_box.wait_for()
+            help_box.get_by_text("Not now").click()
+            page.locator('.commuter-tabs a[href="/vote"]').click()
+            help_box.wait_for()
+            page.evaluate("""Object.defineProperty(navigator, 'geolocation', {value:{
+              getCurrentPosition(ok, fail) {
+                if (!window.testLat) return fail({code:2});
+                ok({coords:{latitude:window.testLat,longitude:77,accuracy:4},timestamp:Date.now()})
+              }
+            }})""")
+            help_box.get_by_text("Refresh location").click()
+            help_box.wait_for()
+            page.evaluate("window.testLat = 12")
+            help_box.get_by_text("Refresh location").click()
+            page.locator(".stop-guidance li").first.wait_for()
+            assert page.locator(".stop-guidance li").all_inner_texts() == [
+                "First stop " + chr(183) + " 180 m", "Second stop " + chr(183) + " 1.2 km"]
+            assert page.locator(".vote-form button[type=submit]").is_disabled()
+            page.evaluate("window.testLat = 13")
+            page.locator(".vote-form").get_by_role("button", name="Refresh location").click()
+            page.locator(".vote-form").get_by_text("Sapthagiri College", exact=True).wait_for()
+            assert not help_box.is_visible() and not page.locator(".stop-guidance").count()
         for w, h in sizes:
             size(w, h)
             check(path + str(w))

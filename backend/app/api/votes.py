@@ -27,6 +27,23 @@ class LocationFix(BaseModel):
     timestamp: float = Field(gt=0)
 
 
+class OutsideVotingRange(HTTPException):
+    def __init__(self, point, stops: list[StopRecord]):
+        super().__init__(422, "Voting is allowed, within 50 meter radius of bus stop")
+        # Keep the nearest platform per stop name. Do not expose the GPS fix.
+        distances: dict[str, tuple[float, str]] = {}
+        for stop in stops:
+            distance = 1000 * haversine_km(point, stop.point)
+            name = stop.stop_name.strip()
+            key = name.removeprefix("CS-").strip().casefold()
+            if key and (key not in distances or distance < distances[key][0]):
+                distances[key] = (distance, name)
+        self.nearby_stops = [
+            {"name": name, "distance_m": round(distance)}
+            for distance, name in sorted(distances.values())[:2]
+        ]
+
+
 def boarding_stop(location: LocationFix, stops: list[StopRecord], action: str = "Voting") -> StopRecord:
     if not -5 <= time.time() - location.timestamp / 1000 <= 60:
         raise HTTPException(422, "Location reading expired. Refresh your location and retry.")
@@ -34,7 +51,10 @@ def boarding_stop(location: LocationFix, stops: list[StopRecord], action: str = 
     nearby = (stop for stop in stops if abs(stop.lat - location.latitude) <= 0.001)
     point = (location.latitude, location.longitude)
     closest = min(nearby, key=lambda stop: haversine_km(point, stop.point), default=None)
-    if closest is None or round(1000 * haversine_km(point, closest.point) + location.accuracy, 8) > VOTING_RADIUS_M:
+    distance = 1000 * haversine_km(point, closest.point) if closest else float("inf")
+    if action == "Voting" and distance > VOTING_RADIUS_M:
+        raise OutsideVotingRange(point, stops)
+    if closest is None or round(distance + location.accuracy, 8) > VOTING_RADIUS_M:
         raise HTTPException(422, f"{action} is allowed, within 50 meter radius of bus stop")
     return closest
 

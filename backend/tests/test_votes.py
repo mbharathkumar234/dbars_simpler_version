@@ -3,7 +3,7 @@ from unittest.mock import AsyncMock, patch
 from unittest.mock import MagicMock
 from fastapi import HTTPException
 from pymongo.errors import DuplicateKeyError
-from app.api.votes import LocationFix, VoteRequest, boarding_stop
+from app.api.votes import LocationFix, OutsideVotingRange, VoteRequest, boarding_stop
 from app.ml.distance import StopRecord
 from app.api.votes import _allocated_bus, _depot_review, _other_options
 from app.services.vote_service import get_pair_demand, submit_vote
@@ -230,3 +230,17 @@ async def test_directional_counts_only_for_accepted_personal_routes():
     assert pipeline[0]["$match"] == {"accepted": True, "is_flagged": 0,
                                      "$or": [{"current_stop": "A", "destination": "B"}]}
     assert pipeline[1]["$group"]["_id"]["user"] == "$user_id"
+
+
+def test_out_of_range_suggests_two_nearest_distinct_stops():
+    from time import time
+    fix = LocationFix(latitude=0, longitude=0, accuracy=3, timestamp=time() * 1000)
+    stops = [StopRecord(str(i), name, "", lat, 0) for i, (name, lat) in enumerate(
+        [("Far", .02), ("Second", .003), ("CS-First", .0021), ("First", .002), ("First", .0015)])]
+    with pytest.raises(OutsideVotingRange) as error:
+        boarding_stop(fix, stops)
+    assert error.value.nearby_stops == [
+        {"name": "First", "distance_m": 167}, {"name": "Second", "distance_m": 334}]
+    with pytest.raises(HTTPException) as inaccurate:
+        boarding_stop(fix.model_copy(update={"accuracy": 80, "latitude": .002}), stops)
+    assert not isinstance(inaccurate.value, OutsideVotingRange)

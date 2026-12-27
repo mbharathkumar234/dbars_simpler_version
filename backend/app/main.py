@@ -8,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.api.routes import router as predict_router
-from app.api.votes import router as votes_router
+from app.api.votes import OutsideVotingRange, router as votes_router
 from app.api.admin import router as admin_router
 from app.api.tracking import router as tracking_router, avl_router
 from app.api.metro import router as metro_router
@@ -183,6 +183,11 @@ def create_app() -> FastAPI:
     )
 
     from fastapi.exceptions import RequestValidationError
+
+    @app.exception_handler(OutsideVotingRange)
+    async def outside_voting_range(request: Request, exc: OutsideVotingRange):
+        return JSONResponse(status_code=422, headers={"Cache-Control": "no-store"},
+                            content={"detail": exc.detail, "nearby_stops": exc.nearby_stops})
 
     @app.exception_handler(RequestValidationError)
     async def invalid_input(request: Request, exc: RequestValidationError):

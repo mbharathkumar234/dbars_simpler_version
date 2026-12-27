@@ -1,6 +1,6 @@
 import { BusNumberBadge } from "../components/BusNumberBadge";
 import { LocationError, readLocation } from "../lib/readLocation";
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Loader2, Mic, Vote, CheckCircle, AlertTriangle, Map, ArrowLeft, Bus, Clock, TrainFront } from "lucide-react";
@@ -23,6 +23,8 @@ interface Allocation {
   message: string | null;
 }
 
+interface NearbyStop { name: string; distance_m: number }
+
 interface BoardingStop {
   stop_id: string;
   current_stop: string;
@@ -39,14 +41,23 @@ export default function VotePage({ historyOnly = false }: { historyOnly?: boolea
   const navigate = useNavigate();
   const [boarding, setBoarding] = useState<BoardingStop | null>(null);
   const [locationError, setLocationError] = useState("");
+  const { state, key } = useLocation();
+  const help = useRef<HTMLDialogElement>(null);
+  const [nearby, setNearby] = useState<NearbyStop[]>([]);
   const [attempt, setAttempt] = useState(0);
   const currentStop = boarding?.current_stop || "";
 
-  function showLocationError(error: unknown) {
+  function showLocationError(error: unknown, suggestions: NearbyStop[] = []) {
     const detail = error instanceof Error ? error.message : "Please retry location detection.";
 
     setBoarding(null);
-    setLocationError(detail);
+    setNearby(suggestions);
+    if (error instanceof LocationError && (error.code === 1 || error.code === 2)) {
+      setLocationError(t("ui.locationTitle"));
+      help.current?.showModal();
+    } else {
+      setLocationError(detail === votingRange && !suggestions.length ? t("ui.accuracyHelp") : detail);
+    }
 
   }
 
@@ -54,6 +65,7 @@ export default function VotePage({ historyOnly = false }: { historyOnly?: boolea
     if (!token || historyOnly) return;
     let active = true;
     setBoarding(null);
+    setNearby([]);
     setLocationError("");
     async function detect() {
       try {
@@ -65,16 +77,24 @@ export default function VotePage({ historyOnly = false }: { historyOnly?: boolea
           body: JSON.stringify(location),
         });
         const data = await response.json();
-        if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Could not identify your stop.");
-        if (active) setBoarding(data);
+        if (!active) return;
+        if (!response.ok) {
+          showLocationError(new Error(typeof data.detail === "string" ? data.detail : "Could not identify your stop."), data.nearby_stops);
+          return;
+        }
+        setBoarding(data);
       } catch (error) {
         if (active) showLocationError(error);
       }
     }
-    void detect();
-    return () => { active = false; };
-  }, [token, attempt, historyOnly]);
-  const { state } = useLocation();
+    const guide = document.querySelector("dialog.install-guide[open]");
+    if (guide) guide.addEventListener("close", detect, { once: true });
+    else void detect();
+    return () => {
+      active = false;
+      guide?.removeEventListener("close", detect);
+    };
+  }, [token, attempt, historyOnly, key]);
   const [destination, setDestination] = useState<string>(state?.destination ?? "");
   const [travelTime, setTravelTime] = useState("08:30");
   // Keep the API's existing period boundaries. The exact time stays on this device.
@@ -174,7 +194,7 @@ export default function VotePage({ historyOnly = false }: { historyOnly?: boolea
         const detail = typeof parsedData.detail === "string"
           ? parsedData.detail : "Could not verify this vote. Refresh your location and try again.";
         if (detail === votingRange || detail.startsWith("Your boarding stop changed") || detail.startsWith("Location reading expired")) {
-          showLocationError(new Error(detail));
+          showLocationError(new Error(detail), parsedData.nearby_stops);
           return;
         }
         throw new Error(detail);
@@ -276,13 +296,32 @@ export default function VotePage({ historyOnly = false }: { historyOnly?: boolea
           {/* Vote Form */}
           <form onSubmit={handleSubmit} className="vote-form bento-card" style={{ padding: '2rem', overflow: 'visible', position: 'relative', zIndex: 50 }}>
             <div className="form-group">
+              <dialog className="location-help" ref={help} aria-labelledby="location-heading">
+                <h2 id="location-heading">{t("ui.locationTitle")}</h2>
+                <p>{t("ui.locationSteps")}</p>
+                <button type="button" className="primary-button" onClick={() => {
+                  help.current?.close();
+                  setAttempt(n => n + 1);
+                }}>{t("ui.retry")}</button>
+                <button type="button" className="secondary-button" onClick={() => help.current?.close()}>{t("ui.later")}</button>
+              </dialog>
               <strong>{t("vote.current_stop")}</strong>
               {restoring ? (
                 <p role="status">{t("vote.restoring")}</p>
               ) : locationError ? (
-                <div role="alert" style={{ border: "1px solid var(--danger)", borderRadius: 12, padding: "0.85rem" }}>
-                  <strong><AlertTriangle size={16} aria-hidden="true" /> {t("ui.unverified")}</strong>
-                  <p>{locationError}</p>
+                <div role="status" className="stop-guidance">
+                  {nearby.length ? (
+                    <>
+                      <strong>{t("ui.nearestStops")}</strong>
+                      <ol>
+                        {nearby.map(stop => (
+                          <li key={stop.name}>{stop.name} &middot; {stop.distance_m < 1000
+                            ? stop.distance_m + " m" : (stop.distance_m / 1000).toFixed(1) + " km"}</li>
+                        ))}
+                      </ol>
+                      <p>{t("ui.walkToStop")}</p>
+                    </>
+                  ) : <p>{locationError}</p>}
                 </div>
               ) : (
                 <>
