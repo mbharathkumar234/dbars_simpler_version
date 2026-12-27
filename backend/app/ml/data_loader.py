@@ -83,6 +83,12 @@ def _parse_full_name(full_name: str, stops: list[str]) -> tuple[str, str]:
     return source or (stops[0] if stops else ""), destination or (stops[-1] if stops else "")
 
 
+def bmtc_stop_names(routes: list[RouteRecord]) -> set[str]:
+    """Shared stops qualify only when served by a local route in the mixed feed."""
+    return {stop for route in routes if not route.full_name.upper().startswith("KSRTC-")
+            for stop in route.stops}
+
+
 def load_routes(csv_path: str | Path) -> list[RouteRecord]:
     path = Path(csv_path)
     if not path.exists():

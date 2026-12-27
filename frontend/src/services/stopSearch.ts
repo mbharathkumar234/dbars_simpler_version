@@ -17,13 +17,17 @@ function nearPrefix(query: string, name: string) {
     || (query[i] === name[i + 1] && query[i + 1] === name[i] && name.startsWith(query.slice(i + 2), i + 2));
 }
 
-export function suggestStops(text: string) {
+const intercityOnly = new Set(catalogue.intercityOnly.map(name => name.toLowerCase()));
+export const isVotingStop = (name: string) => !intercityOnly.has(name.trim().toLowerCase());
+
+export function suggestStops(text: string, voting = false) {
   const query = compact(text);
   if (!query) return [];
   const raw = text.trim().toLowerCase();
   const targets = new Set(aliases.filter(([alias]) => alias.startsWith(query)).map(([, target]) => target));
   const matches = [];
   for (const { value, key } of names) {
+    if (voting && !isVotingStop(value)) continue;
     let score = 0;
     if (value === text.trim()) score = 1;
     else if (value.toLowerCase() === raw) score = 0.995;

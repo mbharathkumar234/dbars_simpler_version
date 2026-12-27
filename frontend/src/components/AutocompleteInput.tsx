@@ -1,7 +1,7 @@
 import { useLanguage } from "../contexts/LanguageContext";
 import { useId, useEffect, useMemo, useRef, useState } from "react";
 import { MapPin, Clock, X } from "lucide-react";
-import { suggestStops } from "../services/stopSearch";
+import { isVotingStop, suggestStops } from "../services/stopSearch";
 import { useSearchHistory } from "../hooks/useSearchHistory";
 
 type Props = {
@@ -11,15 +11,17 @@ type Props = {
   placeholder: string;
   onChange: (value: string) => void;
   remember?: boolean;
+  voting?: boolean;
 };
 
-export function AutocompleteInput({ label, value, kind, placeholder, onChange, remember = true }: Props) {
+export function AutocompleteInput({ label, value, kind, placeholder, onChange, remember = true, voting = false }: Props) {
   const { t } = useLanguage();
   const listId = useId();
   const [highlight, setHighlight] = useState(-1);
   const [open, setOpen] = useState(false);
-  const { history, addHistory, removeHistory, clearHistory } = useSearchHistory(`bmtc_history_${kind}`);
-  const items = useMemo(() => open ? suggestStops(value) : [], [value, open]);
+  const { history: recent, addHistory, removeHistory, clearHistory } = useSearchHistory(`bmtc_history_${kind}`);
+  const history = voting ? recent.filter(isVotingStop) : recent;
+  const items = useMemo(() => open ? suggestStops(value, voting) : [], [value, open, voting]);
   const wrapperRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 

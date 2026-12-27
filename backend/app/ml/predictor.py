@@ -14,7 +14,7 @@ from statistics import mean
 
 from app.core.config import settings
 
-from .data_loader import RouteRecord, dataset_profile, load_routes
+from .data_loader import RouteRecord, bmtc_stop_names, dataset_profile, load_routes
 from .distance import GoogleMapsDistanceService, _minimal_normalize
 from .stop_registry import StopRegistry
 from .text import ROUTING_TERMINALS, clamp, fuzzy_ratio, normalize_text
@@ -130,6 +130,9 @@ class BMTCBusPredictor:
         started = time.perf_counter()
         self.routes = load_routes(self.dataset_path)
         self.profile = dataset_profile(self.routes)
+        self.voting_names = bmtc_stop_names(self.routes)
+        self.voting_stops = [stop for stop in self.distance_service.physical_stops
+                             if stop.stop_name in self.voting_names]
         self.stop_names = sorted({stop for route in self.routes for stop in route.stops})
         self.destination_names = sorted({route.destination for route in self.routes if route.destination})
         self._build_stop_name_indexes()

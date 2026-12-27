@@ -17,6 +17,7 @@ router = APIRouter(prefix="/votes", tags=["votes"])
 
 
 VOTING_RADIUS_M = 50
+SUGGESTION_RADIUS_M = 2000
 
 
 class LocationFix(BaseModel):
@@ -33,7 +34,11 @@ class OutsideVotingRange(HTTPException):
         # Keep the nearest platform per stop name. Do not expose the GPS fix.
         distances: dict[str, tuple[float, str]] = {}
         for stop in stops:
+            if abs(stop.lat - point[0]) > 0.02:
+                continue
             distance = 1000 * haversine_km(point, stop.point)
+            if distance > SUGGESTION_RADIUS_M:
+                continue
             name = stop.stop_name.strip()
             key = name.removeprefix("CS-").strip().casefold()
             if key and (key not in distances or distance < distances[key][0]):
@@ -62,7 +67,7 @@ def boarding_stop(location: LocationFix, stops: list[StopRecord], action: str = 
 @router.post("/boarding-stop")
 async def detect_boarding_stop(location: LocationFix, request: Request,
                               user: dict = Depends(require_role(UserRole.COMMUTER))) -> dict:
-    stop = boarding_stop(location, request.app.state.predictor.distance_service.physical_stops)
+    stop = boarding_stop(location, request.app.state.predictor.voting_stops)
     return {"current_stop": stop.stop_name, "stop_id": stop.stop_id}
 
 
@@ -78,12 +83,12 @@ class VoteRequest(BaseModel):
 async def create_vote(payload: VoteRequest, request: Request,
                       user: dict = Depends(require_role(UserRole.COMMUTER))) -> dict:
     predictor = request.app.state.predictor
-    stop = boarding_stop(payload.location, predictor.distance_service.physical_stops)
+    stop = boarding_stop(payload.location, predictor.voting_stops)
     if payload.stop_id is not None and stop.stop_id != payload.stop_id:
         raise HTTPException(409, "Your boarding stop changed. Refresh your location and retry.")
     destination = payload.destination.strip()
-    if destination not in predictor.stop_names:
-        raise HTTPException(422, "Choose a destination from the stop list.")
+    if destination not in predictor.voting_names:
+        raise HTTPException(422, "Choose a BMTC destination from the stop list.")
     if destination.casefold() == stop.stop_name.casefold():
         raise HTTPException(422, "Choose a different destination from your boarding stop.")
     client_ip = get_client_ip(request, settings.trust_proxy_headers)

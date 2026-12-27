@@ -244,3 +244,46 @@ def test_out_of_range_suggests_two_nearest_distinct_stops():
     with pytest.raises(HTTPException) as inaccurate:
         boarding_stop(fix.model_copy(update={"accuracy": 80, "latitude": .002}), stops)
     assert not isinstance(inaccurate.value, OutsideVotingRange)
+
+
+def test_ballari_and_distant_stops_are_not_voting_options():
+    from time import time
+    fix = LocationFix(latitude=15.13723, longitude=76.9202, accuracy=3, timestamp=time() * 1000)
+    stops = [StopRecord("40174", "KSRTC-BALLARI BUS STAND", "", 15.13723, 76.9202),
+             StopRecord("40118", "KSRTC-RAMPURA BUS STAND", "", 14.88259, 76.78339),
+             StopRecord("21154", "Sapthagiri College", "", 13.06685, 77.50328)]
+    from app.ml.data_loader import bmtc_stop_names
+    from types import SimpleNamespace
+    names = bmtc_stop_names([
+        SimpleNamespace(full_name="KSRTC-Bengaluru", stops=[s.stop_name for s in stops] + ["Intercity"]),
+        SimpleNamespace(full_name="Local", stops=["Sapthagiri College"]),
+    ])
+    assert names == {"Sapthagiri College"}
+    stops = [s for s in stops if s.stop_name in names]
+    with pytest.raises(OutsideVotingRange) as error:
+        boarding_stop(fix, stops)
+    assert error.value.nearby_stops == []
+    with pytest.raises(OutsideVotingRange) as error:
+        boarding_stop(fix, stops + [StopRecord("1", "Far", "", 15.13723, 76.95),
+                                    StopRecord("2", "Near", "", 15.13723, 76.9212)])
+    assert [s["name"] for s in error.value.nearby_stops] == ["Near"]
+
+
+@pytest.mark.asyncio
+async def test_intercity_destination_rejected_before_vote_write():
+    from time import time
+    from types import SimpleNamespace
+    from app.api.votes import create_vote
+    predictor = SimpleNamespace(
+        voting_names={"College"},
+        voting_stops=[StopRecord("1", "College", "", 13, 77)],
+        stop_names=["College", "KSRTC-BALLARI BUS STAND"],
+    )
+    request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(predictor=predictor)))
+    vote = VoteRequest(location=LocationFix(latitude=13, longitude=77, accuracy=4,
+                                           timestamp=time() * 1000),
+                       destination="KSRTC-BALLARI BUS STAND")
+    with patch("app.api.votes.submit_vote") as write, pytest.raises(HTTPException) as exc:
+        await create_vote(vote, request, {"sub": "fixture"})
+    assert exc.value.status_code == 422
+    write.assert_not_called()

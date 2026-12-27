@@ -10,7 +10,7 @@ sys.path.insert(0, str(root / "backend"))
 output = root / "frontend/src/services"
 output.mkdir(parents=True, exist_ok=True)
 
-from app.ml.data_loader import load_routes
+from app.ml.data_loader import bmtc_stop_names, load_routes
 from app.ml.distance import GoogleMapsDistanceService
 from app.ml.route_geometry import resolve_stop_sequence
 from app.ml.text import ALIASES, ROUTING_TERMINALS, normalize_text
@@ -27,7 +27,8 @@ if "--backend" in sys.argv:
 counts = Counter(stop for route in routes for stop in set(route.stops))
 names = sorted(counts, key=lambda name: (-counts[name], name))
 indices = {name: i for i, name in enumerate(names)}
-catalogue = {"names": names, "aliases": ALIASES}
+catalogue = {"names": names, "aliases": ALIASES,
+             "intercityOnly": sorted(set(names) - bmtc_stop_names(routes))}
 (output / "stops.json").write_text(json.dumps(catalogue, ensure_ascii=False), encoding="utf8")
 # A boarding point represents a stop name at one physical location. Resolve
 # names in route order so repeated names across the city do not create links.

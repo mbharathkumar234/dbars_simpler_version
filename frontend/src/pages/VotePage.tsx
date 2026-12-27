@@ -9,6 +9,7 @@ import { useLanguage } from "../contexts/LanguageContext";
 import { AutocompleteInput } from "../components/AutocompleteInput";
 import { VoiceButton } from "../components/VoiceButton";
 import { parseRouteQuery } from "../utils/parseRouteQuery";
+import { isVotingStop } from "../services/stopSearch";
 import { timeLabel } from "../utils/format";
 import toast from "react-hot-toast";
 import { apiFetch } from "../lib/apiClient";
@@ -52,16 +53,18 @@ export default function VotePage({ historyOnly = false }: { historyOnly?: boolea
     setAttempt(n => n + 1);
   }
 
-  function showLocationError(error: unknown, suggestions: NearbyStop[] = []) {
+  function showLocationError(error: unknown, suggestions?: NearbyStop[]) {
     const detail = error instanceof Error ? error.message : "Please retry location detection.";
 
     setBoarding(null);
-    setNearby(suggestions);
+    setNearby(suggestions ?? []);
     if (error instanceof LocationError && (error.code === 1 || error.code === 2)) {
       setLocationError(null);
       help.current?.showModal();
+    } else if (detail === votingRange) {
+      setLocationError(suggestions === undefined ? t("ui.accuracyHelp") : t("ui.noLocalStops"));
     } else {
-      setLocationError(detail === votingRange && !suggestions.length ? t("ui.accuracyHelp") : detail);
+      setLocationError(detail);
     }
 
   }
@@ -100,7 +103,7 @@ export default function VotePage({ historyOnly = false }: { historyOnly?: boolea
       guide?.removeEventListener("close", detect);
     };
   }, [token, attempt, historyOnly, key]);
-  const [destination, setDestination] = useState<string>(state?.destination ?? "");
+  const [destination, setDestination] = useState<string>(state?.destination && isVotingStop(state.destination) ? state.destination : "");
   const [travelTime, setTravelTime] = useState("08:30");
   // Keep the API's existing period boundaries. The exact time stays on this device.
   const hour = Number(travelTime.slice(0, 2));
@@ -177,6 +180,7 @@ export default function VotePage({ historyOnly = false }: { historyOnly?: boolea
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!token) return;
+    if (!isVotingStop(destination)) return toast.error(t("ui.bmtcOnly"));
     if (!currentStop.trim() || !destination.trim()) {
       toast.error("Detect your boarding stop and choose a destination.");
       return;
@@ -319,7 +323,7 @@ export default function VotePage({ historyOnly = false }: { historyOnly?: boolea
                   })}
                   <details>
                     <summary>{t("ui.siteGuide")}</summary>
-                    <p>{t("ui.siteSteps")}</p>
+                    <p>{t(/SamsungBrowser/i.test(navigator.userAgent) ? "ui.samsungSteps" : "ui.siteSteps")}</p>
                   </details>
                 </div>
                 <button type="button" className="primary-button" onClick={retryLocation}>{t("ui.retry")}</button>
@@ -365,6 +369,7 @@ export default function VotePage({ historyOnly = false }: { historyOnly?: boolea
                 label={t("vote.destination")}
                 value={destination}
                 kind="stop"
+                voting
                 remember={!!token}
                 placeholder="e.g. Marathahalli"
                 onChange={setDestination}
