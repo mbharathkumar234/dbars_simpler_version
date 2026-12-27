@@ -79,6 +79,7 @@ export function VoiceButton({ field, onTranscript }: Props) {
   const [busy, setBusy] = useState(false);
   const [listening, setListening] = useState(false);
   const Recognition = getRecognition();
+  const stopModel = field && ["kn", "en"].includes(language === "auto" ? lang : language);
   const canRecord = typeof navigator.mediaDevices?.getUserMedia === "function" && "MediaRecorder" in window && "Worker" in window;
 
   useEffect(() => () => cancel.current?.abort(), []);
@@ -91,7 +92,7 @@ export function VoiceButton({ field, onTranscript }: Props) {
     setListening(false);
   }
 
-  function start(local: boolean, choice = language) {
+  function start(local: boolean, choice = language, compact = false) {
     setMatches([]);
     finish();
     const controller = new AbortController();
@@ -124,11 +125,11 @@ export function VoiceButton({ field, onTranscript }: Props) {
     };
     setDeviceMode(local);
     setBusy(true);
-    const timer = window.setTimeout(() => fail("Voice input timed out. Retry or type your stops."), local ? 180000 : 16000);
+    const timer = window.setTimeout(() => fail("Voice input timed out. Retry or type your stops."), local ? 300000 : 16000);
     signal.onabort = () => clearTimeout(timer);
     if (local) {
       setStatus("Allow microphone access to record up to 8 seconds.");
-      void recordSpeech(signal, capture, message => { setListening(false); setStatus(message); }, choice === "auto" ? lang : choice, !!field, accept, fail).catch(error =>
+      void recordSpeech(signal, capture, message => { setListening(false); setStatus(message); }, choice === "auto" ? lang : choice, !!field && !compact, accept, fail).catch(error =>
         fail(error.name === "NotAllowedError" ? messageForError("not-allowed") : messageForError("audio-capture")));
       return;
     }
@@ -189,8 +190,13 @@ export function VoiceButton({ field, onTranscript }: Props) {
         }}><MicOff size={18} /> {kn ? "ಮಾತು ಮುಗಿಸಿ" : "Finish speaking"}</button>}
         {!busy && Recognition && <button type="button" className="primary-button" onClick={() => start(false)}>{kn ? "ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ" : "Try again"}</button>}
         {canRecord && (!busy || (listening && !deviceMode)) && <>
-          <p>On-device speech uses Whisper. The first download is about 70 MB. Audio stays on this device.</p>
+          <p>{stopModel
+            ? (kn ? "ಮೊದಲ ಡೌನ್‌ಲೋಡ್‌ಗೆ ವೈಫೈ ಬಳಸಿ. ಇಂಗ್ಲಿಷ್ 175 MB, ಕನ್ನಡ 198 MB." : "First download per language: English 175 MB, Kannada 198 MB. Wi-Fi recommended.")
+            : "Whisper first download: about 70 MB."} Audio stays on this device.</p>
           <button type="button" className="secondary-button" onClick={() => start(true)}>{kn ? "ಈ ಸಾಧನದಲ್ಲಿ ಗುರುತಿಸಿ" : "Use on-device speech"}</button>
+          {stopModel && <button type="button" className="secondary-button" onClick={() => start(true, language, true)}>
+            {kn ? "ಕಡಿಮೆ ಡೇಟಾ" : "Smaller download"} · Whisper (70 MB)
+          </button>}
         </>}
         <button type="button" className="secondary-button" onClick={() => {
           finish();
@@ -204,6 +210,7 @@ export function VoiceButton({ field, onTranscript }: Props) {
 // Retain the loaded model across both fields, then release its memory.
 let cachedWorker: Worker | undefined;
 let idleTimer: number;
+let workerMode = "";
 function releaseWorker() {
   cachedWorker?.terminate();
   cachedWorker = undefined;
@@ -241,6 +248,9 @@ async function recordSpeech(
   if (signal.aborted) return;
   if (!audio.some(sample => Math.abs(sample) > 0.01)) return fail(messageForError("no-speech"));
   clearTimeout(idleTimer);
+  const mode = single && (lang === "kn" || lang === "en") ? "stop" : "whisper";
+  if (workerMode !== mode) releaseWorker();
+  workerMode = mode;
   const worker = cachedWorker ??= new Worker(new URL("./speech.worker.ts", import.meta.url), { type: "module" });
   signal.addEventListener("abort", releaseWorker);
   worker.onerror = () => fail("On-device speech could not load. Retry or type your stops.");

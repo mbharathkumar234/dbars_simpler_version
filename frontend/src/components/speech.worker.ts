@@ -1,3 +1,4 @@
+import { recognizeStop } from "./stopSpeech";
 import { env, pipeline } from "@huggingface/transformers";
 
 import runtime from "onnxruntime-web/ort-wasm-simd-threaded.asyncify.mjs?url";
@@ -22,6 +23,11 @@ let model: ReturnType<typeof loadModel> | undefined;
 
 self.onmessage = async ({ data }) => {
   try {
+    if (data.single && (data.lang === "kn" || data.lang === "en")) {
+      const text = await recognizeStop(data.audio, data.lang);
+      self.postMessage({ text });
+      return;
+    }
     const transcribe = await (model ??= loadModel());
     self.postMessage({ status: "transcribing" });
     const result = await transcribe(data.audio, {

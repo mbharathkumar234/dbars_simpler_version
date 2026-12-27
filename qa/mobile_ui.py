@@ -416,6 +416,12 @@ with sync_playwright() as engine:
         matches = page.locator(".voice-dialog[open] .voice-match")
         assert matches.first.text_content() == expected
         matches.first.click()
+    for i, phrase, expected in [(0, "Hebel.", "Hebbala"), (1, "ಸಪ್ತಗಿರಿ ಕಾಲೇಜು", "Sapthagiri College")]:
+        page.evaluate("phrase => window.voiceWorks = phrase", phrase)
+        mics.nth(i).click()
+        dialog = page.locator(".voice-dialog[open]")
+        assert dialog.locator(".voice-match").first.text_content() == expected
+        dialog.get_by_text("Cancel").click()
     assert page.get_by_placeholder("Kempegowda Bus Station").input_value() == "Central Silk Board"
     assert page.get_by_placeholder("Marathahalli", exact=True).input_value() == "Marathahalli"
     for start, end in [

@@ -76,6 +76,8 @@ export function spokenStop(text: string) {
 
 // Normalize spoken forms only. Preserve the timetable spelling on selection.
 const landmarks: Record<string, string> = {
+  "ಕ್ರಾಸ್": "cross", "ಬ್ರಿಡ್ಜ್": "bridge", "ಪಾರ್ಕ್": "park", "ಗೇಟ್": "gate", "ಫ್ಯಾಕ್ಟರಿ": "factory",
+  "ಫಾರ್ಮ್": "farm", "ಟೆಂಪಲ್": "temple", "ಹಾಸ್ಪಿಟಲ್": "hospital", "ಸ್ಕೂಲ್": "school", "ಸ್ಟ್ಯಾಂಡ್": "stand",
   "ಮೆಜೆಸ್ಟಿಕ್": "majestic", "ಮೆಜಸ್ಟಿಕ್": "majestic", "ಬಿಟಿಎಂ": "btm", "ಕೆಬಿಎಸ್": "kbs",
   "ಸಿಲ್ಕ್": "silk", "ಬೋರ್ಡ್": "board", "ಎಲೆಕ್ಟ್ರಾನಿಕ್": "electronic", "ಸಿಟಿ": "city",
   "ಕಾಲೇಜು": "college", "ಕಾಲೇಜ್": "college", "ವಾಟರ್": "water", "ಟ್ಯಾಂಕ್": "tank",
@@ -105,9 +107,44 @@ function soundKey(text: string) {
     .replace(/ee|y/g,"i").replace(/oo/g,"u").replace(/([a-z])\1+/g,"$1").replace(/a$/, "");
 }
 
-let vocabulary: { value: string; key: string }[] | undefined;
+// English ASR often changes the vowels in Kannada place names. Compare
+// consonants first, retaining the full spelling to resolve close candidates.
+function consonantsOf(key: string) {
+  return key.replace(/sh|ch/g, "s").replace(/([ktgp])h/g, "$1")
+    .replace(/[kgq]/g, "k").replace(/p/g, "b").replace(/[aeiou]/g, "").replace(/(.)\1+/g, "$1");
+}
+
+function distance(a: string, b: string) {
+  const row = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    let diagonal = row[0];
+    row[0] = i;
+    for (let j = 1; j <= b.length; j++) {
+      const old = row[j];
+      row[j] = a[i-1] === b[j-1] ? diagonal : 1 + Math.min(diagonal, old, row[j-1]);
+      diagonal = old;
+    }
+  }
+  return row[b.length];
+}
+
+function phonetic(value: string) {
+  const key = soundKey(value).replace(/e$/, "");
+  return { value, key, sounds: consonantsOf(key) };
+}
+
+function speechVocabulary() {
+  const entries = names.map(({ value }) => phonetic(value));
+  for (const alias of [...Object.keys(catalogue.aliases), "Silk Board", "Hebbal"]) {
+    const value = selectedStop(alias);
+    if (ids.has(value)) entries.push({ ...phonetic(alias), value });
+  }
+  return entries;
+}
+
+let vocabulary: ReturnType<typeof speechVocabulary> | undefined;
 export function spokenCandidates(alternatives: string[]) {
-  vocabulary ??= names.map(({ value }) => ({ value, key: soundKey(value) }));
+  const entries = vocabulary ??= speechVocabulary();
   const scores = new Map<string, number>();
   alternatives.slice(0, 3).forEach((raw, rank) => {
     const text = raw.normalize().replace(/[\u0c80-\u0cff]+/g, romanize).trim();
@@ -115,18 +152,21 @@ export function spokenCandidates(alternatives: string[]) {
     const exact = spokenStop(text);
     if (ids.has(exact)) score(exact, 1);
     for (const item of suggestStops(text)) score(item.value, item.score * .88);
-    const query = soundKey(text);
+    const { key: query, sounds: pattern } = phonetic(text);
     if (query.length < 3 || query.length > 80) return;
-    // Character pairs tolerate small pronunciation differences anywhere in a name.
-    const pairs = new Set(Array.from({length: query.length - 1}, (_, i) => query.slice(i, i+2)));
-    for (const {value, key} of vocabulary!) {
-      if (key === query) score(value, .98);
-      else if (key.length >= query.length * .6 && key.length <= query.length * 1.6) {
-        let hits = 0;
-        for (let i = 1; i < key.length; i++) if (pairs.has(key.slice(i-1, i+1))) hits++;
-        const similarity = 2 * Math.min(hits, pairs.size) / (key.length + query.length - 2);
-        if (similarity >= .52) score(value, similarity * .92);
+    for (const {value, key, sounds} of entries) {
+      if (key === query) {
+        score(value, .98);
+        continue;
       }
+      if (key.length < query.length * .6 || key.length > query.length * 1.6) continue;
+      const size = Math.max(pattern.length, sounds.length);
+      if (!size || Math.abs(pattern.length - sounds.length) > size * .5) continue;
+      const similarity = 1 - distance(pattern, sounds) / size;
+      if (similarity < .5) continue;
+      const spelling = 1 - distance(query, key) / Math.max(query.length, key.length);
+      const relevance = .5 * similarity + .46 * spelling;
+      if (relevance >= .56 && spelling >= .4) score(value, relevance);
     }
   });
   return [...scores].sort((a,b) => b[1]-a[1]).slice(0,3).map(([value]) => value);
