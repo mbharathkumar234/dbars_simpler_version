@@ -101,7 +101,7 @@ async def test_legacy_password_verification(monkeypatch):
     db.users.find_one.return_value = account
     async def database():
         yield db
-    monkeypatch.setattr(routes, "get_db", database)
+    monkeypatch.setattr(routes, "get_account_db", database)
     credentials = routes.LoginRequest(email=data.email, password=data.password)
     with pytest.raises(HTTPException) as err:
         await routes.login(credentials)

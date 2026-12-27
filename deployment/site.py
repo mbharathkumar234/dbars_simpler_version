@@ -9,7 +9,7 @@ from starlette.staticfiles import StaticFiles
 
 from app.core.config import settings
 from app.main import SecurityHeadersMiddleware, app as api
-from app.db.database import get_db
+from app.db.database import get_account_db
 
 
 class ReactSite(StaticFiles):
@@ -35,7 +35,7 @@ app.add_middleware(GZipMiddleware, minimum_size=1500, compresslevel=3)
 async def ready():
     if not api.state.predictor.ready:
         raise APIError(503, "Route data is loading.")
-    async for db in get_db():
+    async for db in get_account_db():
         await db.command("ping")
     return {"status": "ready"}
 

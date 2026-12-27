@@ -22,7 +22,7 @@ from app.auth.auth import (
     needs_rehash,
     verify_password,
 )
-from app.db.database import get_db
+from app.db.database import get_account_db, get_db
 from app.services import audit_service
 from typing import Literal
 from app.api.votes import LocationFix, boarding_stop
@@ -153,7 +153,7 @@ def session_for(user: dict, background: BackgroundTasks | None, method: str) -> 
 async def login(payload: LoginRequest, background: BackgroundTasks = None) -> dict[str, Any]:
     """Authenticate user with email and password."""
     email = payload.email.lower().strip()
-    async for db in get_db():
+    async for db in get_account_db():
         user = await db.users.find_one({"email": email})
         if not user or not await asyncio.to_thread(verify_password, payload.password, user.get("password_hash", "")):
             await audit_service.record("auth.login_failed", target_id=str(user["_id"]) if user else None)

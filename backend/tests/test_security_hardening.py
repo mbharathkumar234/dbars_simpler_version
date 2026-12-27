@@ -259,7 +259,7 @@ async def test_failed_login_records_no_credentials(monkeypatch):
     async def directory():
         yield db
 
-    monkeypatch.setattr(auth_routes, "get_db", directory)
+    monkeypatch.setattr(auth_routes, "get_account_db", directory)
     audit = AsyncMock()
     monkeypatch.setattr(auth_routes.audit_service, "record", audit)
     from types import SimpleNamespace
@@ -272,7 +272,7 @@ async def test_failed_login_records_no_credentials(monkeypatch):
 
 def test_login_rejects_structured_fields_before_lookup():
     from app.main import create_app
-    with patch.object(auth_routes, "get_db") as lookup:
+    with patch.object(auth_routes, "get_account_db") as lookup:
         response = TestClient(create_app()).post("/auth/login", json={"email": {"name": "value"}, "password": "private-example"})
         assert response.status_code == 422
         lookup.assert_not_called()

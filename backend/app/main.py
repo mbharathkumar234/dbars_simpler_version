@@ -47,9 +47,9 @@ async def lifespan(app: FastAPI):
             raise FileNotFoundError(f"Dataset file '{name}' not found at {path}")
 
     logger.info("Training BMTC predictor from %s", settings.dataset_path)
-    # Readiness still waits for both route data and database constraints.
+    # Low-memory deployments gate non-account requests on their remaining indexes.
     started = asyncio.get_running_loop().time()
-    await asyncio.gather(asyncio.to_thread(app.state.predictor.train), init_db())
+    await asyncio.gather(asyncio.to_thread(app.state.predictor.train), init_db(defer_indexes=settings.low_memory_host))
     logger.info("Route and database startup took %.2fs", asyncio.get_running_loop().time() - started)
     logger.info("Predictor is locked and loaded with %s routes", app.state.predictor.profile.get("rows", 0))
 

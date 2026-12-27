@@ -20,7 +20,7 @@ from app.auth.auth import SECRET_KEY, hash_password, verify_password
 from app.auth.routes import session_for
 from app.core.config import settings
 from app.core.rate_limit import get_client_ip
-from app.db.database import get_db
+from app.db.database import get_account_db, get_db
 from app.services import audit_service
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -50,7 +50,7 @@ class GoogleLogin(BaseModel):
 
 
 @router.post("/commuter/google")
-async def google(payload: GoogleLogin, db=Depends(get_db), background: BackgroundTasks = None):
+async def google(payload: GoogleLogin, db=Depends(get_account_db), background: BackgroundTasks = None):
     audience = options()["google"]
     if not audience:
         raise HTTPException(503, "Google sign-in is unavailable.")
