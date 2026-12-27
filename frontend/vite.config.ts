@@ -4,6 +4,26 @@ import react from "@vitejs/plugin-react";
 
 export default defineConfig({
   plugins: [react(), {
+    name: "public-google-sign-in",
+    apply: "build",
+    async config() {
+      // Only the public web client ID belongs in the static bundle.
+      const api = process.env.VITE_API_URL;
+      if (api !== "https://dbars-commuter.onrender.com/dbars-api") return;
+      try {
+        const response = await fetch(api + "/auth/commuter/options", {
+          signal: AbortSignal.timeout(45000), redirect: "error",
+        });
+        if (!response.ok) throw new Error();
+        const { google } = await response.json();
+        if (typeof google === "string" && /^[\w-]+\.apps\.googleusercontent\.com$/.test(google)) {
+          return { define: { "import.meta.env.VITE_GOOGLE_CLIENT_ID": JSON.stringify(google) } };
+        }
+      } catch {
+        console.warn("Public sign-in settings unavailable at build time. Using runtime discovery.");
+      }
+    },
+  }, {
     name: "offline-search",
     apply: "build",
     enforce: "post",

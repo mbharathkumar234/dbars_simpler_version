@@ -36,6 +36,25 @@ with ThreadingHTTPServer(("127.0.0.1", 0), lambda *args: Site(*args, directory="
     base = f"http://127.0.0.1:{server.server_port}"
     with sync_playwright() as engine:
         browser = engine.chromium.launch()
+        # A sleeping account service must never block the guest timetable.
+        guest = browser.new_context(viewport={"width": 360, "height": 800}, is_mobile=True)
+        guest.route("**/*", serve)
+        guest.add_init_script("""const originalFetch = window.fetch;
+          window.fetch = (url, ...args) => String(url).endsWith("/auth/commuter/options")
+            ? new Promise(() => {}) : originalFetch(url, ...args);""")
+        page = guest.new_page()
+        page.goto(base + "/vote")
+        page.locator("#auth-email").fill("test@example.org")
+        page.wait_for_timeout(3200)
+        assert "Connecting to sign-in services" not in page.locator("body").inner_text()
+        page.locator(".guest-search").click()
+        page.get_by_placeholder("Kempegowda Bus Station").fill("Kempegowda Bus Station(Majestic/KBS)")
+        page.get_by_placeholder("Marathahalli", exact=True).fill("BTM Layout Water Tank")
+        page.get_by_placeholder("Marathahalli", exact=True).press("Tab")
+        page.locator(".predict-form button[type=submit]").click()
+        page.locator(".route-preview").first.wait_for(timeout=5000)
+        guest.close()
+        print("Guest search passed with sign-in settings pending")
         for path in ["/login", "/register"]:
             ctx = browser.new_context(viewport={"width": 320, "height": 720}, is_mobile=True)
             ctx.route("**/*", serve)

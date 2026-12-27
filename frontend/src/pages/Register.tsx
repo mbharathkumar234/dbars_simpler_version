@@ -77,6 +77,7 @@ export default function Register() {
           <p>{sent ? "Enter the code sent to " + form.email : "Verify your email once to use a password. Already registered? Use your existing password here to verify."}</p>
         </div>
 
+        <Link className="secondary-button guest-search" to="/predict">{t("auth.guest_search")}</Link>
         <form onSubmit={handleSubmit} className="auth-form">
           <fieldset hidden={sent} disabled={loading || sent} className={sent ? "hidden" : "grid gap-3 min-w-0"}>
           <div className="form-group">

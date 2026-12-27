@@ -10,12 +10,11 @@ type GoogleButton = {
 export default function CommuterLogin() {
   const { acceptSession } = useAuth();
   const google = useRef<HTMLDivElement>(null);
-  const [waiting, setWaiting] = useState(false);
-  const [clientId, setClientId] = useState("");
+  const [clientId, setClientId] = useState<string>(import.meta.env.VITE_GOOGLE_CLIENT_ID || "");
   const [message, setMessage] = useState("");
 
   async function submit(credential: string) {
-    setMessage("");
+    setMessage("Signing in...");
     try {
       const response = await apiFetch("/auth/commuter/google", {
         method: "POST", headers: { "Content-Type": "application/json" },
@@ -30,14 +29,12 @@ export default function CommuterLogin() {
   }
 
   useEffect(() => {
-    const timer = window.setTimeout(() => setWaiting(true), 3000);
+    // Warm the API and honour configuration changes without delaying Google's script.
+    let active = true;
     loginOptions().then(data => {
-      if (data?.google) setClientId(data.google);
-    }).catch(() => {}).finally(() => {
-      clearTimeout(timer);
-      setWaiting(false);
-    });
-    return () => clearTimeout(timer);
+      if (active) setClientId(data.google || "");
+    }).catch(() => {});
+    return () => { active = false; };
   }, []);
 
   useEffect(() => {
@@ -52,11 +49,11 @@ export default function CommuterLogin() {
       } });
       api.renderButton(google.current, { text: "continue_with", size: "large" });
     };
+    script.onerror = () => setMessage("Google sign-in could not load. Try again or use your password.");
     document.head.appendChild(script);
-    return () => { script.onload = null; script.remove(); };
+    return () => { script.onload = script.onerror = null; script.remove(); };
   }, [clientId]);
 
-  if (waiting) return <p role="status">Connecting to sign-in services. You can find a bus while you wait.</p>;
   if (!clientId) return null;
   return <section className="auth-form">
     <div ref={google} />

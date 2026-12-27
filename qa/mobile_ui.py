@@ -333,11 +333,11 @@ with sync_playwright() as engine:
         page.wait_for_timeout(650)
         snap("guest-" + path)
         if path in ["vote", "register"]:
+            assert page.locator(".guest-search[href='/predict']").is_visible()
             page.get_by_role("button", name="Show password").click()
             page.get_by_role("button", name="Hide password").click()
         if path == "vote":
             assert page.url.endswith("/login")
-            assert "Find Bus" not in page.locator("body").inner_text()
             assert page.locator(".entry-tabs a").is_visible()
         print(path, page.url, flush=True)
         for w, h in sizes:

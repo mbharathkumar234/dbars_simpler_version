@@ -42,6 +42,7 @@ export default function Login() {
           <h1>{t("nav.vote")}</h1>
           <p>{t("auth.vote_prompt")}</p>
         </div>
+        <Link className="secondary-button guest-search" to="/predict">{t("auth.guest_search")}</Link>
         <nav className="entry-tabs">
           <span aria-current="page">{t("auth.login_btn")}</span>
           <Link state={state} to="/register">{t("nav.register")}</Link>

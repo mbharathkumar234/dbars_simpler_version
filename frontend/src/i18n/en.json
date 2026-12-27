@@ -62,6 +62,7 @@
     "step3_desc": "Track your bus in real time, see ETA, and board with confidence."
   },
   "auth": {
+    "guest_search": "Find Bus without signing in",
     "vote_prompt": "Tell us where you travel so we can report demand to BMTC. Sign in or register, then vote within 50 metres of your boarding stop.",
     "survey": "Independent commuter survey. Voting is optional.",
     "login_title": "Welcome Back",
