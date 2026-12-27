@@ -10,6 +10,8 @@ type Props = {
 
 type RecognitionErrorEvent = { error: string };
 
+type SpeechResult = ArrayLike<{ transcript: string }> & { isFinal?: boolean };
+
 type SpeechRecognitionInstance = {
   maxAlternatives: number;
   continuous: boolean;
@@ -18,7 +20,7 @@ type SpeechRecognitionInstance = {
   start: () => void;
   stop: () => void;
   abort: () => void;
-  onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+  onresult: ((event: { results: ArrayLike<SpeechResult> }) => void) | null;
   onerror: ((event: RecognitionErrorEvent) => void) | null;
   onend: (() => void) | null;
 };
@@ -74,6 +76,7 @@ export function VoiceButton({ field, onTranscript }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const cancel = useRef<AbortController | null>(null);
   const stop = useRef<(() => void) | null>(null);
+  const keyboard = useRef<HTMLInputElement>(null);
   const [status, setStatus] = useState("");
   const [deviceMode, setDeviceMode] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -93,8 +96,16 @@ export function VoiceButton({ field, onTranscript }: Props) {
     setListening(false);
   }
 
+  function showStops(text: string, alternatives: string[] = [], interim = false) {
+    const options = spokenCandidates([text, ...alternatives]);
+    setMatches(options);
+    const hint = options.length ? (kn ? "ನಿಲ್ದಾಣ ಆಯ್ಕೆಮಾಡಿ" : "Choose a stop") : (kn ? "ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ" : "No match. Try again or type the stop.");
+    setStatus(interim ? "“" + text + "”…" : "“" + text + "” · " + hint);
+  }
+
   function start(local: boolean, choice = language, compact = false) {
     setMatches([]);
+    if (keyboard.current) keyboard.current.value = "";
     finish();
     const controller = new AbortController();
     cancel.current = controller;
@@ -110,10 +121,7 @@ export function VoiceButton({ field, onTranscript }: Props) {
       if (!text) return fail(messageForError("no-speech"));
       finish();
       if (field) {
-        const options = spokenCandidates([text, ...others]);
-        setMatches(options);
-        const hint = options.length ? (kn ? "ನಿಲ್ದಾಣ ಆಯ್ಕೆಮಾಡಿ" : "Choose a stop") : (kn ? "ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ" : "No match. Try again or type the stop.");
-        setStatus("“" + text + "” · " + hint);
+        showStops(text, others);
         return;
       }
       dialog.current?.close();
@@ -138,15 +146,28 @@ export function VoiceButton({ field, onTranscript }: Props) {
     try {
       const recognizer = new Recognition();
       recognizer.continuous = false;
-      recognizer.interimResults = false;
+      recognizer.interimResults = !!field;
       recognizer.lang = RECOGNITION_LANG[choice === "auto" ? lang : choice];
       recognizer.maxAlternatives = 3;
+      let latest = "";
+      let alternatives: string[] = [];
       recognizer.onresult = event => {
-        const [first, ...rest] = Array.from(event.results[0] ?? [], item => item.transcript);
-        accept(first ?? "", rest);
+        if (signal.aborted) return;
+        const results = Array.from(event.results);
+        const last = results[results.length - 1];
+        if (!last?.[0]) return;
+        const prefix = results.slice(0, -1).map(item => item[0].transcript.trim()).join(" ");
+        const [first, ...rest] = Array.from(last, item => (prefix + " " + item.transcript).trim());
+        if (!first) return;
+        if (!field || results.every(result => result.isFinal !== false)) return accept(first, rest);
+        // A partial result is a preview. Only a tap can select a stop.
+        if (latest === first) return;
+        latest = first;
+        alternatives = rest;
+        showStops(latest, alternatives, true);
       };
       recognizer.onerror = event => fail(messageForError(event.error) || "Listening stopped. Try again.");
-      recognizer.onend = () => fail(messageForError("no-speech"));
+      recognizer.onend = () => latest ? accept(latest, alternatives) : fail(messageForError("no-speech"));
       signal.addEventListener("abort", () => recognizer.abort());
       capture(() => recognizer.stop());
       recognizer.start();
@@ -160,6 +181,7 @@ export function VoiceButton({ field, onTranscript }: Props) {
       <button type="button" className="voice-btn" aria-label={title} title={title}
         onClick={() => {
           setMatches([]);
+          if (keyboard.current) keyboard.current.value = "";
           dialog.current?.showModal();
           if (field) setLanguage(preferredSpeech);
           if (Recognition) start(false, field ? preferredSpeech : "auto");
@@ -183,13 +205,27 @@ export function VoiceButton({ field, onTranscript }: Props) {
         </label>}
         <p role="status" className={listening ? "listening" : undefined}>{status}</p>
         {matches.map(name => <button key={name} type="button" className="secondary-button voice-match"
-          onClick={() => { dialog.current?.close(); onTranscript(name); }}>{name}</button>)}
+          onClick={() => { finish(); dialog.current?.close(); onTranscript(name); }}>{name}</button>)}
         {listening && <button type="button" className="primary-button" onClick={() => {
           setListening(false);
           setStatus("Converting speech to text...");
           stop.current?.();
         }}><MicOff size={18} /> {kn ? "ಮಾತು ಮುಗಿಸಿ" : "Finish speaking"}</button>}
         {!busy && Recognition && <button type="button" className="primary-button" onClick={() => start(false)}>{kn ? "ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ" : "Try again"}</button>}
+        {field && (!busy || !deviceMode) && <label className="voice-keyboard">
+          {kn ? "ಕೀಬೋರ್ಡ್ ಮೈಕ್ ಬಳಸಿ ಅಥವಾ ಟೈಪ್ ಮಾಡಿ" : "Use your keyboard mic or type a stop"}
+          <input ref={keyboard} className="smart-input" type="text" autoComplete="off"
+            onFocus={() => {
+              if (busy) finish();
+              setStatus(kn ? "ಕೀಬೋರ್ಡ್ ಮೈಕ್ ಒತ್ತಿ" : "Tap the microphone on your keyboard, then say a stop.");
+            }}
+            onKeyDown={event => { if (event.key === "Enter") event.preventDefault(); }}
+            onChange={event => {
+              const value = event.currentTarget.value.trim();
+              if (value) showStops(value);
+              else { setMatches([]); setStatus(""); }
+            }} />
+        </label>}
         {canRecord && (!busy || (listening && !deviceMode)) && <>
           <p>{stopModel && originalSize ? "English 175 MB, Kannada 198 MB." : stopModel
             ? (kn ? "ಮೊದಲ ಡೌನ್‌ಲೋಡ್‌ಗೆ ವೈಫೈ ಬಳಸಿ. ಇಂಗ್ಲಿಷ್ 72 MB, ಕನ್ನಡ 79 MB." : "First download per language: English 72 MB, Kannada 79 MB. Shared runtime up to 15 MB. Use Wi-Fi.")

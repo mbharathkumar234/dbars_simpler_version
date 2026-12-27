@@ -397,7 +397,8 @@ with sync_playwright() as engine:
     page.add_init_script("""window.SpeechRecognition = class {
       start() {
         if (!window.voiceWorks) throw new Error("unavailable");
-        this.onresult({results:[[{transcript:window.voiceWorks}]]})
+        window.rec = this;
+        this.onresult({results:[Object.assign([{transcript:window.voiceWorks}], {isFinal:false})]})
       }
       abort() {}
     }""")
@@ -412,10 +413,18 @@ with sync_playwright() as engine:
     for i, (phrase, expected) in enumerate([("Silk Board", "Central Silk Board"), ("ಮಾರತಹಳ್ಳಿ", "Marathahalli")]):
         page.evaluate("phrase => window.voiceWorks = phrase", phrase)
         mics.nth(i).click()
-        assert not page.locator(".predict-form input").nth(i).input_value()
+        assert not page.locator(".predict-form input[role=combobox]").nth(i).input_value()
         matches = page.locator(".voice-dialog[open] .voice-match")
         assert matches.first.text_content() == expected
         matches.first.click()
+    mics.first.click()
+    dialog = page.locator(".voice-dialog[open]")
+    assert page.evaluate("rec.interimResults")
+    page.evaluate("rec.onresult({results:[[{transcript:'Majestic'}]]})")
+    assert dialog.locator(".voice-match").first.text_content() == "Kempegowda Bus Station"
+    dialog.locator("input").fill("ಮಾರತಹಳ್ಳಿ")
+    assert dialog.locator(".voice-match").first.text_content() == "Marathahalli"
+    dialog.get_by_text("Cancel").click()
     for i, phrase, expected in [(0, "Hebel.", "Hebbala"), (1, "ಸಪ್ತಗಿರಿ ಕಾಲೇಜು", "Sapthagiri College")]:
         page.evaluate("phrase => window.voiceWorks = phrase", phrase)
         mics.nth(i).click()

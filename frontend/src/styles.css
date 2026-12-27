@@ -1971,3 +1971,6 @@ body:has(dialog[open]) .commuter-tabs { visibility:hidden; }
   .voice-dialog .listening::before { animation: listening 1s infinite alternate; }
 }
 @keyframes listening { to { opacity: .35; transform: scale(.7); } }
+
+.voice-keyboard { display: block; margin-top: 1rem; font-weight: 600; }
+.voice-keyboard .smart-input { margin-top: .4rem; padding-inline: .75rem; font-size: 16px; }
