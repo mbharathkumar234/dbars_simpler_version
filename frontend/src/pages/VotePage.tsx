@@ -9,7 +9,7 @@ import { useLanguage } from "../contexts/LanguageContext";
 import { AutocompleteInput } from "../components/AutocompleteInput";
 import { VoiceButton } from "../components/VoiceButton";
 import { parseRouteQuery } from "../utils/parseRouteQuery";
-import { isVotingStop } from "../services/stopSearch";
+import { isVotingStop, spokenStop } from "../services/stopSearch";
 import { timeLabel } from "../utils/format";
 import toast from "react-hot-toast";
 import { apiFetch } from "../lib/apiClient";
@@ -172,7 +172,11 @@ export default function VotePage({ historyOnly = false }: { historyOnly?: boolea
 
   const handleTranscript = (transcript: string) => {
     setHeard(transcript);
-    const to = parseRouteQuery(transcript)?.destination || transcript;
+    const to = spokenStop(parseRouteQuery(transcript)?.destination || transcript);
+    if (!isVotingStop(to)) {
+      toast.error(t("ui.bmtcOnly"));
+      return;
+    }
     setDestination(to);
     if (currentStop) void loadAllocation(currentStop, to);
   };
@@ -292,10 +296,7 @@ export default function VotePage({ historyOnly = false }: { historyOnly?: boolea
             <h1 className="bento-title" style={{ margin: 0 }}>{t("nav.vote")}</h1>
             <p className="text-accent" style={{ margin: 0, fontSize: '0.9rem' }}>{t("vote.subtitle")}</p>
           </div>
-          {/* Fills the stops only -- see handleTranscript for why a vote is
-              never cast from a transcript. Renders nothing where the Web
-              Speech API is unavailable. */}
-          <VoiceButton onTranscript={handleTranscript} onError={(m) => toast.error(m)} />
+          <VoiceButton onTranscript={handleTranscript} />
         </div>
 
         <div className="vote-layout">

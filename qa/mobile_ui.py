@@ -60,6 +60,13 @@ def serve(route):
         })
     if p == "/votes/boarding-stop":
         data = {"current_stop": "Sapthagiri College", "stop_id": "fixture"}
+    if p == "/depot/blocking-plan":
+        data = {"network": {"trips": 10, "passenger_routes": 2, "buses_scheduled": 6,
+                            "buses_interlined": 5, "buses_released": 1, "buses_floor": 4,
+                            "km_per_bus": 180, "trips_per_bus": 2},
+                "depots": [], "assumptions": {}}
+    if p == "/depot/dispatch-recommendations":
+        data = {"recommendations": [], "period_days": 14}
     if p == "/predict" and preview_only:
         return route.abort()
     if p == "/predict":
@@ -354,6 +361,9 @@ with sync_playwright() as engine:
         page.wait_for_timeout(700)
         print(path, page.locator("body").inner_text()[:80], flush=True)
         snap(path)
+        if path == "depot":
+            headings = page.locator("h3").all_inner_texts()
+            assert headings.index("Route Dispatch Recommendations") < headings.index("Fleet Blocking Plan")
         for w, h in sizes:
             size(w, h)
             check(path + str(w))
@@ -382,7 +392,24 @@ with sync_playwright() as engine:
         for w, h in sizes:
             size(w, h)
             check(path + str(w))
+    # Do not let the fixed Majestic test response overwrite the spoken stops.
     preview_only = True
+    page.add_init_script("""window.SpeechRecognition = class {
+      start() {
+        if (!window.voiceWorks) throw new Error("unavailable");
+        this.onresult({results:[[{transcript:"From Silk Board to Marada Halle."}]]})
+      }
+      abort() {}
+    }""")
+    page.goto(base + "/predict")
+    mic = page.get_by_role("button", name="Search by voice")
+    mic.click()
+    page.get_by_text("Use on-device speech").wait_for()
+    page.locator(".voice-dialog").get_by_text("Cancel").click()
+    page.evaluate("window.voiceWorks = true")
+    mic.click()
+    assert page.get_by_placeholder("Kempegowda Bus Station").input_value() == "Central Silk Board"
+    assert page.get_by_placeholder("Marathahalli", exact=True).input_value() == "Marathahalli"
     for start, end in [
         (A, B),
         ("Chikkabanavara Railway Station", "Manjunathanagara Metro Station"),
@@ -412,8 +439,11 @@ with sync_playwright() as engine:
         src.fill(start)
         page.get_by_placeholder("Marathahalli", exact=True).fill(end)
         page.get_by_placeholder("Marathahalli", exact=True).press("Tab")
-        ms = measure(".predict-form button[type=submit]")
+        started = page.evaluate("performance.now()")
+        page.locator(".predict-form button[type=submit]").click()
         preview = page.locator(".route-preview")
+        preview.wait_for(timeout=1000)
+        ms = page.evaluate("performance.now()") - started
         print(
             start,
             end,

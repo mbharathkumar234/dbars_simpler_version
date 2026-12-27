@@ -58,3 +58,18 @@ export function selectedStop(text: string) {
 export function stopIndex(name: string) {
   return ids.get(name);
 }
+
+// Speech recognizers often split Kannada place names or vary consonants.
+// Only correct a long, unambiguous match. Leave uncertain text editable.
+function spokenKey(value: string) {
+  return compact(value).replace(/(?:th|dh|d)/g, "t").replace(/hall(?:y|e|ee)$/, "halli");
+}
+
+export function spokenStop(text: string) {
+  const stop = selectedStop(text.replace(/[.?!]+$/, ""));
+  if (ids.has(stop)) return stop;
+  const key = spokenKey(stop);
+  if (key.length < 7) return stop;
+  const matches = names.filter(item => spokenKey(item.key) === key);
+  return matches.length === 1 ? matches[0].value : stop;
+}

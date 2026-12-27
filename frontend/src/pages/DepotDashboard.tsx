@@ -73,12 +73,6 @@ export default function DepotDashboard() {
           </div>
         </div>
 
-        {/* Fleet blocking plan running on BMTC published timetable catalogue */}
-        <BlockingPanel token={token} />
-
-        {/* The timetable change scenario console */}
-        <ScenarioConsole token={token} />
-
         {/* Dispatch Recommendations, built from real commuter votes */}
         {loading && <p role="status">{t("common.loading")}</p>}
         {dispatchData && (
@@ -138,6 +132,12 @@ export default function DepotDashboard() {
             )}
           </div>
         )}
+        {/* Fleet blocking plan running on BMTC published timetable catalogue */}
+        <BlockingPanel token={token} />
+
+        {/* The timetable change scenario console */}
+        <ScenarioConsole token={token} />
+
       </motion.div>
     </div>
   );

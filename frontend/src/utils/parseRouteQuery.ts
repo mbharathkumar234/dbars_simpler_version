@@ -13,16 +13,16 @@
  *
  * Keep the two in sync: if the SMS pattern gains a separator, add it here too.
  */
-const QUERY_PATTERN = /^\s*(?:from\s+)?(.+?)\s*(?:\bto\b|->|,)\s*(.+?)\s*$/i;
+const QUERY_PATTERN = /^\s*(?:from\s+)?(.+?)\s*(?:\bto\b|->|,|\s+(?:से|ನಿಂದ|నుంచి)\s+)\s*(.+?)\s*$/i;
 
 export type RouteQuery = { origin: string; destination: string };
 
 export function parseRouteQuery(text: string): RouteQuery | null {
   if (!text || !text.trim()) return null;
-  const match = QUERY_PATTERN.exec(text.trim());
+  const match = QUERY_PATTERN.exec(text.trim().replace(/[.?!]+$/, ""));
   if (!match) return null;
   const origin = match[1]?.trim() ?? "";
-  const destination = match[2]?.trim() ?? "";
+  const destination = match[2]?.replace(/\s+(?:तक|ವರೆಗೆ|వరకు)$/, "").trim() ?? "";
   if (!origin || !destination) return null;
   return { origin, destination };
 }

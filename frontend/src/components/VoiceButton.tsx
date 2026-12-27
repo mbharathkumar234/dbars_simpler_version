@@ -4,9 +4,6 @@ import { useLanguage, type Language } from "../contexts/LanguageContext";
 
 type Props = {
   onTranscript: (value: string) => void;
-  /** Called with a message the user can act on. Optional; without it, failures
-   *  are silent, which is why PredictPage passes one. */
-  onError?: (message: string) => void;
 };
 
 type RecognitionErrorEvent = { error: string };
@@ -63,90 +60,148 @@ function messageForError(code: string): string {
   }
 }
 
-export function VoiceButton({ onTranscript, onError }: Props) {
+export function VoiceButton({ onTranscript }: Props) {
   const { lang } = useLanguage();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const cancel = useRef<AbortController | null>(null);
+  const stop = useRef<(() => void) | null>(null);
+  const [status, setStatus] = useState("");
+  const [deviceMode, setDeviceMode] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [listening, setListening] = useState(false);
-  const recognizerRef = useRef<SpeechRecognitionInstance | null>(null);
+  const Recognition = getRecognition();
+  const canRecord = typeof navigator.mediaDevices?.getUserMedia === "function" && "MediaRecorder" in window && "Worker" in window;
 
-  // Resolved once: browsers that lack the API never gain it at runtime, and
-  // this decides whether the control renders at all.
-  const [supported] = useState(() => Boolean(getRecognition()));
+  useEffect(() => () => cancel.current?.abort(), []);
 
-  // A recognizer left running past unmount keeps the microphone indicator lit.
-  useEffect(() => {
-    return () => {
-      recognizerRef.current?.abort();
-      recognizerRef.current = null;
-    };
-  }, []);
-
-  const stop = () => {
-    recognizerRef.current?.stop();
+  function finish() {
+    cancel.current?.abort();
+    cancel.current = null;
+    stop.current = null;
+    setBusy(false);
     setListening(false);
-  };
+  }
 
-  const start = () => {
-    const SpeechRecognition = getRecognition();
-    if (!SpeechRecognition) {
-      // Unreachable while `supported` gates rendering, but the API contract
-      // shouldn't depend on that staying true.
-      onError?.("Voice search isn't available on this device.");
+  function start(local: boolean) {
+    finish();
+    const controller = new AbortController();
+    cancel.current = controller;
+    const { signal } = controller;
+    const fail = (message: string) => {
+      if (signal.aborted) return;
+      finish();
+      setStatus(message);
+    };
+    const accept = (raw: string) => {
+      if (signal.aborted) return;
+      const text = raw.trim();
+      if (!text) return fail(messageForError("no-speech"));
+      finish();
+      dialog.current?.close();
+      onTranscript(text);
+    };
+    const capture = (end: () => void) => {
+      setStatus("Listening... Say two stops, for example Silk Board to Marathahalli.");
+      setListening(true);
+      stop.current = end;
+    };
+    setDeviceMode(local);
+    setBusy(true);
+    const timer = window.setTimeout(() => fail("Voice input timed out. Retry or type your stops."), local ? 180000 : 16000);
+    signal.onabort = () => clearTimeout(timer);
+    if (local) {
+      setStatus("Allow microphone access to record up to 8 seconds.");
+      void recordSpeech(signal, capture, message => { setListening(false); setStatus(message); }, lang, accept, fail).catch(error =>
+        fail(error.name === "NotAllowedError" ? messageForError("not-allowed") : messageForError("audio-capture")));
       return;
     }
-
-    const recognizer = new SpeechRecognition();
-    recognizerRef.current = recognizer;
-    recognizer.continuous = false;
-    recognizer.interimResults = false;
-    recognizer.lang = RECOGNITION_LANG[lang] ?? "en-IN";
-
-    recognizer.onresult = (event) => {
-      const transcript = event.results[0]?.[0]?.transcript?.trim();
-      // Only ever fires with a real transcript. The previous version signalled
-      // "unsupported" by calling this with "", which every caller then had to
-      // know to special-case.
-      if (transcript) {
-        onTranscript(transcript);
-      } else {
-        onError?.("Didn't catch that. Please try again.");
-      }
-    };
-
-    recognizer.onerror = (event) => {
-      const message = messageForError(event.error);
-      if (message) onError?.(message);
-      setListening(false);
-    };
-
-    recognizer.onend = () => {
-      setListening(false);
-      recognizerRef.current = null;
-    };
-
-    setListening(true);
+    if (!Recognition) return fail("Browser speech recognition is unavailable.");
     try {
+      const recognizer = new Recognition();
+      recognizer.continuous = false;
+      recognizer.interimResults = false;
+      recognizer.lang = RECOGNITION_LANG[lang];
+      recognizer.onresult = event => accept(event.results[0]?.[0]?.transcript ?? "");
+      recognizer.onerror = event => fail(messageForError(event.error) || "Listening stopped. Try again.");
+      recognizer.onend = () => fail(messageForError("no-speech"));
+      signal.addEventListener("abort", () => recognizer.abort());
+      capture(() => recognizer.stop());
       recognizer.start();
     } catch {
-      // start() throws if a recognition session is already running.
-      setListening(false);
+      fail("Browser voice search could not start. Try on-device speech or type your stops.");
     }
-  };
-
-  // Rendering a mic that cannot work is worse than rendering nothing: on an
-  // Android WebView build (the Capacitor APK) the Web Speech API is absent, and
-  // a dead button reads as a broken app rather than an unavailable feature.
-  if (!supported) return null;
+  }
 
   return (
-    <button
-      type="button"
-      className={`voice-btn${listening ? " recording" : ""}`}
-      onClick={listening ? stop : start}
-      title={listening ? "Stop listening" : "Search by voice"}
-      aria-label={listening ? "Stop listening" : "Search by voice"}
-      aria-pressed={listening}
-    >
-      {listening ? <MicOff size={18} /> : <Mic size={18} />}
-    </button>
+    <>
+      <button type="button" className="voice-btn" aria-label="Search by voice" title="Search by voice"
+        onClick={() => {
+          dialog.current?.showModal();
+          if (Recognition) start(false);
+          else setStatus("Browser speech recognition is unavailable.");
+        }}>
+        <Mic size={20} />
+      </button>
+      <dialog className="voice-dialog" ref={dialog} aria-label="Voice search" onClose={finish} onCancel={finish}>
+        <h2>Voice search</h2>
+        <p role="status">{status}</p>
+        {listening && <button type="button" className="primary-button" onClick={() => {
+          setListening(false);
+          setStatus("Converting speech to text...");
+          stop.current?.();
+        }}><MicOff size={18} /> Finish speaking</button>}
+        {!busy && Recognition && <button type="button" className="primary-button" onClick={() => start(false)}>Try again</button>}
+        {canRecord && (!busy || (listening && !deviceMode)) && <>
+          <p>On-device speech uses Whisper. The first download is about 70 MB. Audio stays on this device.</p>
+          <button type="button" className="secondary-button" onClick={() => start(true)}>Use on-device speech</button>
+        </>}
+        <button type="button" className="secondary-button" onClick={() => {
+          finish();
+          dialog.current?.close();
+        }}>Cancel</button>
+      </dialog>
+    </>
   );
+}
+
+async function recordSpeech(
+  signal: AbortSignal, capture: (end: () => void) => void, status: (message: string) => void,
+  lang: Language, accept: (text: string) => void, fail: (message: string) => void,
+) {
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  const release = () => stream.getTracks().forEach(track => track.stop());
+  if (signal.aborted) return release();
+  signal.addEventListener("abort", release);
+  const recorder = new MediaRecorder(stream);
+  const parts: Blob[] = [];
+  recorder.ondataavailable = e => parts.push(e.data);
+  const recorded = new Promise<void>((resolve, reject) => {
+    recorder.onstop = () => resolve();
+    recorder.onerror = reject;
+    recorder.start();
+  });
+  const end = () => { if (recorder.state === "recording") recorder.stop(); };
+  capture(end);
+  const timer = window.setTimeout(end, 8000);
+  try {
+    await recorded;
+  } finally {
+    clearTimeout(timer);
+    release();
+  }
+  if (signal.aborted) return;
+  status("Loading on-device speech...");
+  const buffer = await new Blob(parts).arrayBuffer();
+  const audio = (await new OfflineAudioContext(1, 1, 16000).decodeAudioData(buffer)).getChannelData(0);
+  if (signal.aborted) return;
+  if (!audio.some(sample => Math.abs(sample) > 0.01)) return fail(messageForError("no-speech"));
+  const worker = new Worker(new URL("./speech.worker.ts", import.meta.url), { type: "module" });
+  signal.addEventListener("abort", () => worker.terminate());
+  worker.onerror = () => fail("On-device speech could not load. Retry or type your stops.");
+  worker.onmessage = ({ data }) => {
+    if (data.error) fail(data.error);
+    else if (data.status) status("Converting speech to text...");
+    else accept(data.text);
+  };
+  worker.postMessage({ audio, lang }, [audio.buffer]);
 }

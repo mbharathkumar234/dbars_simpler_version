@@ -14,7 +14,7 @@ import { SafetyPanel } from "../components/SafetyPanel";
 import { VoiceButton } from "../components/VoiceButton";
 import { parseRouteQuery } from "../utils/parseRouteQuery";
 import { useSearchHistory } from "../hooks/useSearchHistory";
-import { selectedStop } from "../services/stopSearch";
+import { selectedStop, spokenStop } from "../services/stopSearch";
 import { previewRoutes, type BusLeg } from "../services/routePreview";
 import { api } from "../services/api";
 import { apiFetch } from "../lib/apiClient";
@@ -301,13 +301,16 @@ export default function PredictPage() {
     if (!parsed) {
       // One stop only -- fill the origin and let them say or type the rest,
       // rather than guessing at a destination.
-      setCurrentStop(transcript);
+      resetSearch();
+      setCurrentStop(spokenStop(transcript));
       setError(`Heard "${transcript}". Say both stops, for example "Silk Board to Marathahalli".`);
       return;
     }
-    setCurrentStop(parsed.origin);
-    setDestination(parsed.destination);
-    void runSearch(parsed.origin, parsed.destination);
+    const from = spokenStop(parsed.origin);
+    const to = spokenStop(parsed.destination);
+    setCurrentStop(from);
+    setDestination(to);
+    void runSearch(from, to);
   };
 
   const swap = () => { resetSearch(); setCurrentStop(destination); setDestination(currentStop); };
@@ -338,9 +341,7 @@ export default function PredictPage() {
             <h1 className="bento-title" style={{ margin: 0 }}>{t("predict.title")}</h1>
             <p className="text-accent" style={{ margin: 0, fontSize: '0.9rem' }}>{t("predict.subtitle")}</p>
           </div>
-          {/* Renders nothing at all where the Web Speech API is unavailable
-              (notably the Capacitor Android WebView) -- see VoiceButton. */}
-          <VoiceButton onTranscript={handleTranscript} onError={setError} />
+          <VoiceButton onTranscript={handleTranscript} />
         </div>
 
         {/* Search Input Box */}

@@ -405,3 +405,7 @@ Run the production frontend build, then run `python qa/install.py` from the repo
 ## Android installation
 
 Open [DBARS](https://dbars-bengaluru.onrender.com/vote) in a browser. Installation is optional. In Samsung Internet, open the DBARS menu and choose **Install or add a shortcut**. Use **Open in Chrome** for PWA installation or expand **Add a Samsung Internet shortcut** for a browser link. If Android blocks a package, cancel the installation and keep Play Protect on. See [Android compatibility](ANDROID_COMPATIBILITY.md) and the [PWA test report](PWA_TEST_REPORT.md).
+
+### Voice search
+
+Tap the microphone on Find Bus and say “Silk Board to Marathahalli”. Browser recognition may use the browser vendor's online service. If unavailable, choose **Use on-device speech**. This records at most eight seconds and runs [Transformers.js](https://github.com/huggingface/transformers.js) with [Whisper Tiny](https://huggingface.co/Xenova/whisper-tiny) in a worker. The first download is roughly 70 MB, subject to browser caching. No API key is required. The worker receives audio in memory and is terminated on completion or cancellation. The app does not send recordings to DBARS. Review the transcript and correct local names before travelling. On Vote for Route only the destination is filled. A vote always requires a separate submission and location verification.
