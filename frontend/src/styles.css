@@ -1931,3 +1931,28 @@ body:has(dialog[open]) .commuter-tabs { visibility:hidden; }
 .location-help button { width: 100%; margin-top: .5rem; }
 .stop-guidance { padding: .85rem; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 12px; }
 .stop-guidance ol { padding-left: 1.4rem; list-style: decimal; margin-block: .6rem; font-weight: 600; }
+
+.location-tip, .permission-tip {
+  display: block;
+  margin-top: .75rem;
+  padding: .8rem;
+  border-radius: .8rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.location-tip { background: #fff1bc; color: #673800; font-weight: 800; }
+.permission-tip { background: #d9f7f2; color: #064e47; }
+.permission-tip strong, .permission-tip summary, .permission-link { font-weight: 800; }
+.permission-tip summary, .permission-link {
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-align: start;
+  min-height: 44px;
+  width: 100%;
+}
+.permission-tip summary { padding-block: .7rem; }
+.permission-tip geolocation { margin-top: .6rem; font-weight: bold; }
+.permission-tip p { margin: 0; }
+.dark .location-tip { background: #493711; color: #ffe598; }
+.dark .permission-tip { background: #104440; color: #a4fff0; }

@@ -1,6 +1,6 @@
 import { BusNumberBadge } from "../components/BusNumberBadge";
 import { LocationError, readLocation } from "../lib/readLocation";
-import { FormEvent, useEffect, useRef, useState } from "react";
+import { createElement, FormEvent, useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Loader2, Mic, Vote, CheckCircle, AlertTriangle, Map, ArrowLeft, Bus, Clock, TrainFront } from "lucide-react";
@@ -40,12 +40,17 @@ export default function VotePage({ historyOnly = false }: { historyOnly?: boolea
   const { t } = useLanguage();
   const navigate = useNavigate();
   const [boarding, setBoarding] = useState<BoardingStop | null>(null);
-  const [locationError, setLocationError] = useState("");
+  const [locationError, setLocationError] = useState<string | null>("");
   const { state, key } = useLocation();
   const help = useRef<HTMLDialogElement>(null);
   const [nearby, setNearby] = useState<NearbyStop[]>([]);
   const [attempt, setAttempt] = useState(0);
   const currentStop = boarding?.current_stop || "";
+
+  function retryLocation() {
+    help.current?.close();
+    setAttempt(n => n + 1);
+  }
 
   function showLocationError(error: unknown, suggestions: NearbyStop[] = []) {
     const detail = error instanceof Error ? error.message : "Please retry location detection.";
@@ -53,7 +58,7 @@ export default function VotePage({ historyOnly = false }: { historyOnly?: boolea
     setBoarding(null);
     setNearby(suggestions);
     if (error instanceof LocationError && (error.code === 1 || error.code === 2)) {
-      setLocationError(t("ui.locationTitle"));
+      setLocationError(null);
       help.current?.showModal();
     } else {
       setLocationError(detail === votingRange && !suggestions.length ? t("ui.accuracyHelp") : detail);
@@ -298,16 +303,38 @@ export default function VotePage({ historyOnly = false }: { historyOnly?: boolea
             <div className="form-group">
               <dialog className="location-help" ref={help} aria-labelledby="location-heading">
                 <h2 id="location-heading">{t("ui.locationTitle")}</h2>
-                <p>{t("ui.locationSteps")}</p>
-                <button type="button" className="primary-button" onClick={() => {
-                  help.current?.close();
-                  setAttempt(n => n + 1);
-                }}>{t("ui.retry")}</button>
+                <strong className="location-tip">{t("ui.locationSteps")}</strong>
+                <div className="permission-tip">
+                  <strong>{t("ui.allowLocation")}</strong>
+                  {"HTMLGeolocationElement" in window && createElement("geolocation", {
+                    accuracymode: "precise",
+                    ref: (node: HTMLElement | null) => {
+                      if (!node) return;
+                      const onLocation = () => {
+                        if (help.current?.open && "position" in node && node.position) retryLocation();
+                      };
+                      node.addEventListener("location", onLocation);
+                      return () => node.removeEventListener("location", onLocation);
+                    },
+                  })}
+                  <details>
+                    <summary>{t("ui.siteGuide")}</summary>
+                    <p>{t("ui.siteSteps")}</p>
+                  </details>
+                </div>
+                <button type="button" className="primary-button" onClick={retryLocation}>{t("ui.retry")}</button>
                 <button type="button" className="secondary-button" onClick={() => help.current?.close()}>{t("ui.later")}</button>
               </dialog>
               <strong>{t("vote.current_stop")}</strong>
               {restoring ? (
                 <p role="status">{t("vote.restoring")}</p>
+              ) : locationError === null ? (
+                <div>
+                  <strong className="location-tip">{t("ui.locationSteps")}</strong>
+                  <button type="button" className="permission-tip permission-link" onClick={() => help.current?.showModal()}>
+                    {t("ui.allowLocation")}
+                  </button>
+                </div>
               ) : locationError ? (
                 <div role="status" className="stop-guidance">
                   {nearby.length ? (
@@ -329,7 +356,7 @@ export default function VotePage({ historyOnly = false }: { historyOnly?: boolea
                   <p className="text-muted">Vote within 50 metres of your boarding stop. Your GPS accuracy must also fit within this range. We check again when you submit.</p>
                 </>
               )}
-              <button type="button" className="secondary-button" disabled={!token || loading} onClick={() => setAttempt(n => n + 1)}>{t("ui.retry")}</button>
+              <button type="button" className="secondary-button" disabled={!token || loading} onClick={retryLocation}>{t("ui.retry")}</button>
             </div>
 
             <div className="form-group">
