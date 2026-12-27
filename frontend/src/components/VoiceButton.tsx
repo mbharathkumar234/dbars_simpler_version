@@ -79,6 +79,7 @@ export function VoiceButton({ field, onTranscript }: Props) {
   const [busy, setBusy] = useState(false);
   const [listening, setListening] = useState(false);
   const Recognition = getRecognition();
+  const originalSize = import.meta.env.DEV || import.meta.env.VITE_API_URL === "/dbars-api";
   const stopModel = field && ["kn", "en"].includes(language === "auto" ? lang : language);
   const canRecord = typeof navigator.mediaDevices?.getUserMedia === "function" && "MediaRecorder" in window && "Worker" in window;
 
@@ -190,8 +191,8 @@ export function VoiceButton({ field, onTranscript }: Props) {
         }}><MicOff size={18} /> {kn ? "ಮಾತು ಮುಗಿಸಿ" : "Finish speaking"}</button>}
         {!busy && Recognition && <button type="button" className="primary-button" onClick={() => start(false)}>{kn ? "ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ" : "Try again"}</button>}
         {canRecord && (!busy || (listening && !deviceMode)) && <>
-          <p>{stopModel
-            ? (kn ? "ಮೊದಲ ಡೌನ್‌ಲೋಡ್‌ಗೆ ವೈಫೈ ಬಳಸಿ. ಇಂಗ್ಲಿಷ್ 175 MB, ಕನ್ನಡ 198 MB." : "First download per language: English 175 MB, Kannada 198 MB. Wi-Fi recommended.")
+          <p>{stopModel && originalSize ? "English 175 MB, Kannada 198 MB." : stopModel
+            ? (kn ? "ಮೊದಲ ಡೌನ್‌ಲೋಡ್‌ಗೆ ವೈಫೈ ಬಳಸಿ. ಇಂಗ್ಲಿಷ್ 72 MB, ಕನ್ನಡ 79 MB." : "First download per language: English 72 MB, Kannada 79 MB. Shared runtime up to 15 MB. Use Wi-Fi.")
             : "Whisper first download: about 70 MB."} Audio stays on this device.</p>
           <button type="button" className="secondary-button" onClick={() => start(true)}>{kn ? "ಈ ಸಾಧನದಲ್ಲಿ ಗುರುತಿಸಿ" : "Use on-device speech"}</button>
           {stopModel && <button type="button" className="secondary-button" onClick={() => start(true, language, true)}>
@@ -225,6 +226,29 @@ async function recordSpeech(
   if (signal.aborted) return release();
   signal.addEventListener("abort", release);
   const recorder = new MediaRecorder(stream);
+  clearTimeout(idleTimer);
+  const mode = single && (lang === "kn" || lang === "en") ? lang : "whisper";
+  if (workerMode !== mode) releaseWorker();
+  workerMode = mode;
+  const worker = cachedWorker ??= mode === "whisper"
+    ? new Worker(new URL("./speech.worker.ts", import.meta.url), { type: "module" })
+    : new Worker(new URL("./stopSpeech.ts", import.meta.url), { type: "module" });
+  let processing = false;
+  signal.addEventListener("abort", releaseWorker);
+  worker.onerror = () => fail("On-device speech could not load. Retry or type your stops.");
+  worker.onmessage = ({ data }) => {
+    if (data.progress) {
+      if (processing) status("Loading speech model… " + data.progress + "%");
+    } else if (data.error) fail(data.error);
+    else if (data.status) status("Converting speech to text...");
+    else {
+      signal.removeEventListener("abort", releaseWorker);
+      worker.onmessage = worker.onerror = null;
+      idleTimer = window.setTimeout(releaseWorker, 120000);
+      accept(data.text);
+    }
+  };
+
   const parts: Blob[] = [];
   recorder.ondataavailable = e => parts.push(e.data);
   const recorded = new Promise<void>((resolve, reject) => {
@@ -234,6 +258,7 @@ async function recordSpeech(
   });
   const end = () => { if (recorder.state === "recording") recorder.stop(); };
   capture(end);
+  if (mode !== "whisper") worker.postMessage({ lang });
   const timer = window.setTimeout(end, 8000);
   try {
     await recorded;
@@ -247,22 +272,6 @@ async function recordSpeech(
   const audio = (await new OfflineAudioContext(1, 1, 16000).decodeAudioData(buffer)).getChannelData(0);
   if (signal.aborted) return;
   if (!audio.some(sample => Math.abs(sample) > 0.01)) return fail(messageForError("no-speech"));
-  clearTimeout(idleTimer);
-  const mode = single && (lang === "kn" || lang === "en") ? "stop" : "whisper";
-  if (workerMode !== mode) releaseWorker();
-  workerMode = mode;
-  const worker = cachedWorker ??= new Worker(new URL("./speech.worker.ts", import.meta.url), { type: "module" });
-  signal.addEventListener("abort", releaseWorker);
-  worker.onerror = () => fail("On-device speech could not load. Retry or type your stops.");
-  worker.onmessage = ({ data }) => {
-    if (data.error) fail(data.error);
-    else if (data.status) status("Converting speech to text...");
-    else {
-      signal.removeEventListener("abort", releaseWorker);
-      worker.onmessage = worker.onerror = null;
-      idleTimer = window.setTimeout(releaseWorker, 120000);
-      accept(data.text);
-    }
-  };
+  processing = true;
   worker.postMessage({ audio, lang, single }, [audio.buffer]);
 }

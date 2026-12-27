@@ -7,7 +7,7 @@
     "catalogue": "python ../deployment/build_search.py",
     "predev": "npm run catalogue",
     "dev": "vite --host 0.0.0.0",
-    "build": "npm run catalogue && npm run bundle",
+    "build": "npm run catalogue && npm run bundle && node pack-speech.mjs",
     "bundle": "tsc -b && vite build",
     "preview": "vite preview --host 0.0.0.0",
     "lint": "eslint ."
@@ -36,6 +36,7 @@
     "autoprefixer": "^10.4.20",
     "eslint": "^9.17.0",
     "postcss": "^8.4.49",
+    "protobufjs": "7.6.6",
     "tailwindcss": "^3.4.17",
     "typescript": "^5.7.3"
   },

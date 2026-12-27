@@ -1,0 +1,38 @@
+DBARS optional stop recognition
+
+English: NVIDIA NeMo FastConformer Hybrid Large (CTC)
+https://huggingface.co/nvidia/stt_en_fastconformer_hybrid_large_pc
+Creative Commons Attribution 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+Kannada: AI4Bharat IndicConformer Kannada
+https://huggingface.co/ai4bharat/indicconformer_stt_kn_hybrid_ctc_rnnt_large
+MIT license
+
+ONNX conversion and vocabulary: remiai3, STT_MODELS_FOR_APP
+https://huggingface.co/remiai3/STT_MODELS_FOR_APP/tree/667748c1d78e6d9265e8c4cba804095842e99047
+MIT license
+
+DBARS applies additional block quantization and splits the models for delivery.
+No endorsement is implied.
+
+MIT License
+Copyright (c) AI4Bharat and remiai3 for their respective contributions
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

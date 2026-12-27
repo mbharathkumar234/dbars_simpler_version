@@ -53,7 +53,7 @@ export default defineConfig({
       // Keep the old URL for existing clients. Render serves .json with a JSON MIME type.
       this.emitFile({ type: "asset", fileName: "manifest.webmanifest", source: readFileSync("public/manifest.json") });
       const files = Object.keys(bundle).filter(path =>
-        /^assets\/.*\.(css|js)$/.test(path) && !/Dashboard|SharedTripView|speech.worker/.test(path)
+        /^assets\/.*\.(css|js)$/.test(path) && !/Dashboard|SharedTripView|stopSpeech|speech.worker/.test(path)
       );
       const source = readFileSync("src/sw.js", "utf8").replace("__PUBLIC_FILES__", JSON.stringify(files));
       this.emitFile({ type: "asset", fileName: "sw.js", source });
